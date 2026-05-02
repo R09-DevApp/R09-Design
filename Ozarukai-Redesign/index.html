@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title> Ozarukai V7.14 | Présentation Interactive </title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Syne:wght@700;800&family=JetBrains+Mono&display=swap" rel="stylesheet">
+
+    <style>
+        /* =========================================
+           🎨 VARIABLES GLOBALES & SETUP
+           ========================================= */
+        :root {
+            --bg-deep: #0F051D;
+            --primary-blue: #00D1FF;
+            --secondary-violet: #9D50FF;
+            --accent-pink: #FF2D7D;
+            --text-white: #F0F5FF;
+            --glass-solid: rgba(25, 15, 45, 0.85);
+            --glass-highlight: rgba(35, 20, 60, 0.95);
+            --glass-border: rgba(255, 255, 255, 0.08);
+
+            /* Utilisation propre du fichier SVG externe */
+            --svg-title: url("OZARUKAI - Title.svg");
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; cursor: none; }
+
+        body {
+            background-color: var(--bg-deep); color: var(--text-white);
+            font-family: 'Rajdhani', sans-serif; height: 100vh; overflow: hidden;
+            --px: 0; --py: 0; perspective: 1000px;
+        }
+
+        .plx { transform: translate3d(calc(var(--px) * var(--depth, 5px)), calc(var(--py) * var(--depth, 5px)), 0); will-change: transform; }
+
+        .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
+
+        /* =========================================
+           ⏳ PRELOADER & FPS
+           ========================================= */
+        #preloader {
+            position: fixed; inset: 0; background: var(--bg-deep); z-index: 10000;
+            display: flex; justify-content: center; align-items: center;
+            transition: opacity 1s ease-in-out, visibility 1s; padding-bottom: 10vh;
+        }
+
+        #preloader .loader-text {
+            font-family: 'JetBrains Mono', monospace; color: var(--primary-blue);
+            letter-spacing: 5px; animation: pulse 1.5s infinite alternate;
+            text-align: center; padding: 0 20px;
+        }
+
+        @keyframes pulse { from { opacity: 0.5; } to { opacity: 1; text-shadow: 0 0 10px var(--primary-blue); } }
+
+        .fps-counter {
+            position: fixed; bottom: 20px; left: 20px; z-index: 9999;
+            background: rgba(15, 5, 29, 0.9); border: 1px solid rgba(0, 209, 255, 0.3);
+            border-radius: 6px; padding: 8px 12px; font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8rem; font-weight: 600; color: var(--primary-blue);
+            pointer-events: none; line-height: 1.4; text-align: center;
+        }
+
+        /* =========================================
+           🖱️ CURSEUR
+           ========================================= */
+        .cursor, .cursor-trail {
+            position: fixed; top: 0; left: 0; pointer-events: none;
+            z-index: 9999; transform: translate3d(-50%, -50%, 0); border-radius: 50%; will-change: transform;
+        }
+        .cursor {
+            width: 20px; height: 20px; border: 2px solid var(--primary-blue);
+            transition: width 0.2s, height 0.2s, background-color 0.2s, border-color 0.2s; mix-blend-mode: exclusion;
+        }
+        .cursor.hover { width: 60px; height: 60px; background-color: rgba(0, 209, 255, 0.1); border-color: var(--accent-pink); mix-blend-mode: normal; }
+        .cursor-trail { width: 6px; height: 6px; background: var(--accent-pink); z-index: 9998; }
+
+        /* =========================================
+           🌫️ ARRIÈRE-PLAN : FUMÉE & PARTICULES
+           ========================================= */
+        .smoke-container { position: fixed; inset: 0; z-index: -2; overflow: hidden; background: #03010a; }
+        .smoke-container::after {
+            content: ''; position: absolute; inset: 0; opacity: 0.15; mix-blend-mode: overlay; pointer-events: none; z-index: 10;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+        }
+        #particle-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 4; opacity: 0.20; pointer-events: none; }
+        .smoke-blob { position: absolute; border-radius: 50%; will-change: transform; mix-blend-mode: screen; }
+
+        @keyframes smoke-flow {
+            0% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+            33% { transform: translate3d(8vw, -8vh, 0) scale(1.1) rotate(15deg); }
+            66% { transform: translate3d(-8vw, 8vh, 0) scale(0.9) rotate(-10deg); }
+            100% { transform: translate3d(12vw, 12vh, 0) scale(1.2) rotate(25deg); }
+        }
+
+        .smoke-layer-back { position: absolute; inset: 0; z-index: 1; }
+        .smoke-back-1 { width: 150vw; height: 150vh; top: -30vh; left: -30vw; background: radial-gradient(circle, #100525 0%, #100525 20%, transparent 65%); animation: smoke-flow 25s infinite alternate ease-in-out; }
+        .smoke-back-2 { width: 120vw; height: 100vh; bottom: -15vh; right: -25vw; background: radial-gradient(circle, rgba(0, 209, 255, 0.08) 0%, rgba(0, 209, 255, 0.08) 15%, transparent 60%); animation: smoke-flow 18s infinite alternate-reverse ease-in-out; }
+        .industrial-grid { position: absolute; inset: -100px; z-index: 2; transform: rotate(45deg); pointer-events: none; background-image: linear-gradient(90deg, rgba(255, 255, 255, 0.06) 1px, transparent 1px); background-size: 80px 80px; filter: drop-shadow(0 15px 10px rgba(0, 0, 0, 0.8)); opacity: 0.8; }
+        .smoke-layer-front { position: absolute; inset: 0; z-index: 3; }
+        .smoke-front-cyan { width: 100vw; height: 100vh; top: 10vh; left: 10vw; background: radial-gradient(circle, rgba(0, 209, 255, 0.15) 0%, rgba(0, 209, 255, 0.15) 15%, transparent 60%); animation: smoke-flow 10s infinite alternate ease-in-out; animation-delay: -2s; }
+        .smoke-front-pink { width: 90vw; height: 90vh; bottom: 5vh; right: -10vw; background: radial-gradient(circle, rgba(255, 45, 125, 0.15) 0%, rgba(255, 45, 125, 0.15) 15%, transparent 55%); animation: smoke-flow 12s infinite alternate-reverse ease-in-out; animation-delay: -5s; }
+        .grid-overlay { position: fixed; inset: 0; z-index: -1; pointer-events: none; background-size: 50px 50px; background-image: linear-gradient(rgba(255, 255, 255, 0.015) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.015) 1px, transparent 1px); mask-image: radial-gradient(circle at center, black 30%, transparent 80%); -webkit-mask-image: radial-gradient(circle at center, black 30%, transparent 80%); }
+
+        /* =========================================
+           📜 SCROLL & SECTIONS (Général)
+           ========================================= */
+        .slider-container { height: 100vh; overflow-y: auto; overflow-x: hidden; scroll-snap-type: y proximity; scroll-behavior: smooth; scrollbar-width: none; perspective: 1000px; }
+        .slider-container::-webkit-scrollbar { display: none; }
+        section { min-height: 100vh; width: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 60px; position: relative; scroll-snap-align: start; content-visibility: auto; contain-intrinsic-size: 100vh; transform-style: preserve-3d; }
+
+        .stagger-1, .stagger-2, .stagger-3 { opacity: 0; transform: translate3d(0, 40px, 0); transition: opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1), transform 0.8s cubic-bezier(0.22, 1, 0.36, 1); will-change: opacity, transform; }
+        .stagger-2 { transition-delay: 0.15s; } .stagger-3 { transition-delay: 0.3s; }
+        section.active .stagger-1, section.active .stagger-2, section.active .stagger-3 { opacity: 1; transform: translate3d(0, 0, 0); }
+
+        /* =========================================
+           🎬 SCÉNARIO D'ANIMATION DE L'ACCUEIL
+           ========================================= */
+        .intro-anim-1, .intro-anim-2, .intro-anim-3, .intro-anim-4 { opacity: 0; will-change: transform, opacity, filter; }
+
+        .intro-anim-1 { clip-path: inset(0 100% 0 0); display: inline-block; }
+        #intro.play-anim .intro-anim-1 { animation: introLoadBar 1.2s cubic-bezier(0.77, 0, 0.175, 1) forwards; }
+        @keyframes introLoadBar { 0% { clip-path: inset(0 100% 0 0); opacity: 1; } 100% { clip-path: inset(0 0 0 0); opacity: 1; } }
+
+        .intro-anim-2 { filter: blur(20px); transform: scale(0.95) translateY(20px); }
+        #intro.play-anim .intro-anim-2 { animation: introElegant 2s cubic-bezier(0.25, 1, 0.3, 1) forwards; animation-delay: 1.2s; }
+        @keyframes introElegant { to { opacity: 1; filter: blur(0); transform: scale(1) translateY(0); } }
+
+        #intro.play-anim .intro-anim-3 { animation: introGlitch 0.8s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards; animation-delay: 3s; }
+        @keyframes introGlitch {
+            0% { opacity: 0; transform: translate(-10px, 5px) skewX(20deg); text-shadow: 4px 0 var(--accent-pink), -4px 0 var(--primary-blue); clip-path: inset(20% 0 50% 0); }
+            20% { opacity: 1; transform: translate(5px, -5px) skewX(-10deg); text-shadow: -4px 0 var(--accent-pink), 4px 0 var(--primary-blue); clip-path: inset(10% 0 80% 0); }
+            40% { opacity: 0.5; transform: translate(0, 0) skewX(0deg); text-shadow: 2px 0 var(--accent-pink), -2px 0 var(--primary-blue); clip-path: inset(80% 0 5% 0); }
+            60% { opacity: 1; transform: translate(-2px, 2px) skewX(5deg); text-shadow: none; clip-path: inset(0 0 0 0); }
+            80% { opacity: 0.8; }
+            100% { opacity: 1; transform: translate(0, 0) skewX(0); clip-path: inset(0 0 0 0); }
+        }
+
+        .intro-anim-4 { transform: translateY(20px); }
+        #intro.play-anim .intro-anim-4 { animation: introFadeUp 1s ease-out forwards; animation-delay: 3.8s; }
+        @keyframes introFadeUp { to { opacity: 1; transform: translateY(0); } }
+
+        /* =========================================
+           📝 TYPOGRAPHIE
+           ========================================= */
+        .tagline {
+            font-family: 'JetBrains Mono', monospace; color: var(--primary-blue); text-transform: uppercase;
+            letter-spacing: 3px; font-size: clamp(0.8rem, 2vw, 1.1rem); font-weight: 500;
+            margin-bottom: 25px; padding: 5px 15px; border: 1px solid rgba(0, 209, 255, 0.3);
+            border-radius: 20px; background: rgba(0, 209, 255, 0.05);
+        }
+
+        h2, .syne-font {
+            font-family: 'Syne', sans-serif; line-height: 0.9;
+            background: linear-gradient(to bottom right, #ffffff 0%, var(--secondary-violet) 50%, #ffffff 100%);
+            background-size: 200% 200%; -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            animation: title-gradient-shift 5s ease infinite;
+        }
+
+        @keyframes title-gradient-shift { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+
+        .tag { border: 1px solid var(--primary-blue); color: var(--primary-blue); padding: 8px 16px; border-radius: 30px; font-family: 'JetBrains Mono'; font-size: 0.85rem; background: rgba(0, 209, 255, 0.05); margin: 0 10px 10px 0; display: inline-block; }
+
+        /* =========================================
+           ✨ TITRE PRINCIPAL SVG
+           ========================================= */
+        .title-wrapper { position: relative; display: block; width: clamp(280px, 60vw, 800px); aspect-ratio: 8.5 / 1; margin: 0 auto 25px auto; }
+
+        .lens-flare {
+            position: absolute; top: 50%; left: 50%; width: 150vw; height: 300px;
+            z-index: 0; pointer-events: none; mix-blend-mode: screen;
+            transform: translate(-50%, -50%) scale(0); opacity: 0; will-change: transform, opacity;
+        }
+        .lens-flare::before {
+            content: ''; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 100%; height: 6px; background: rgba(0, 209, 255, 0.8); border-radius: 50%;
+            box-shadow: 0 0 20px 5px rgba(0, 209, 255, 0.6), 0 0 60px 15px rgba(0, 209, 255, 0.4); filter: blur(5px);
+        }
+        .lens-flare::after {
+            content: ''; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 200px; height: 200px; background: radial-gradient(circle, rgba(255,255,255,1) 0%, rgba(255,45,125,0.6) 40%, transparent 70%); filter: blur(15px);
+        }
+
+        #intro.play-anim .lens-flare { animation: flareReveal 3.5s cubic-bezier(0.1, 0.9, 0.2, 1) forwards; animation-delay: 1.2s; }
+        @keyframes flareReveal {
+            0% { transform: translate(-50%, -50%) scaleX(0) scaleY(0.2); opacity: 0; }
+            10% { transform: translate(-50%, -50%) scaleX(1.2) scaleY(1.5); opacity: 1; }
+            30% { transform: translate(-50%, -50%) scaleX(0.8) scaleY(1); opacity: 0.6; }
+            100% { transform: translate(-50%, -50%) scaleX(0.9) scaleY(0.8); opacity: 0; }
+        }
+
+        .svg-title-glow {
+            position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1;
+            background-image: var(--svg-title); background-size: contain; background-repeat: no-repeat; background-position: center;
+            filter: blur(12px) drop-shadow(0 0 15px var(--accent-pink));
+            animation: neonFlicker 3s infinite; will-change: opacity; pointer-events: none;
+        }
+
+        @keyframes neonFlicker { 0%, 40%, 80% { opacity: 1; } 15%, 65%, 90% { opacity: 0.8; } 25%, 50%, 100% { opacity: 0.9; } 35%, 75% { opacity: 0.85; } }
+
+        .svg-title-outline {
+            position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2;
+            background-image: var(--svg-title); background-size: contain; background-repeat: no-repeat; background-position: center;
+            filter: brightness(0) drop-shadow( 2px  2px 0px #000) drop-shadow(-2px -2px 0px #000) drop-shadow( 2px -2px 0px #000) drop-shadow(-2px  2px 0px #000) drop-shadow( 0px  0px 6px #000);
+            pointer-events: none;
+        }
+
+        .svg-title-mask {
+            position: absolute; inset: 0; z-index: 3;
+            background: linear-gradient(to bottom right, #ffffff 0%, var(--secondary-violet) 50%, #ffffff 100%); background-size: 200% 200%; animation: title-gradient-shift 5s ease infinite;
+            -webkit-mask-image: var(--svg-title); mask-image: var(--svg-title);
+            -webkit-mask-size: contain; mask-size: contain; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center;
+        }
+
+        /* =========================================
+           🖼️ GESTION DES IMAGES CLASSIQUES
+           ========================================= */
+        .real-image-container {
+            width: 100%; height: 100%; border-radius: 12px; overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); border: 1px solid var(--glass-border);
+            position: relative; background: var(--glass-solid); display: flex;
+            align-items: center; justify-content: center;
+        }
+        .real-image-container img {
+            width: 100%; height: 100%; object-fit: contain; /* Contain pour ne pas couper le perso */ display: block;
+        }
+
+        /* =========================================
+           📐 GRILLES ET LAYOUT
+           ========================================= */
+        .span-col-2 { grid-column: span 2; } .span-col-3 { grid-column: span 3; } .span-row-2 { grid-row: span 2; } .full-width { grid-column: 1 / -1; }
+        .intro-content { text-align: center; max-width: 900px; z-index: 10; width: 100%; }
+        .intro-content .subtitle { font-size: clamp(1.1rem, 2vw, 1.5rem); max-width: 750px; margin: 0 auto 40px; font-weight: 500; line-height: 1.6; text-shadow: 0px 2px 10px rgba(0, 0, 0, 0.5); }
+        .intro-content .subtitle span { color: var(--primary-blue); font-weight: 700; text-shadow: 0 0 15px rgba(0, 209, 255, 0.5); }
+
+        .hero-circle { position: absolute; width: clamp(300px, 50vw, 600px); height: clamp(300px, 50vw, 600px); border: 1px solid rgba(0, 209, 255, 0.2); border-radius: 50%; z-index: -1; display: flex; justify-content: center; align-items: center; }
+        .hero-circle::before, .hero-circle::after { content: ''; position: absolute; border-radius: 50%; }
+        .hero-circle::before { width: 105%; height: 105%; border: 1px dashed var(--accent-pink); opacity: 0.3; animation: rotate 60s linear infinite; }
+        .hero-circle::after { width: 95%; height: 95%; border: 1px solid var(--secondary-violet); opacity: 0.2; animation: rotate 40s linear infinite reverse; }
+        @keyframes rotate { to { transform: rotate(360deg); } }
+
+        .concept-container { display: grid; grid-template-columns: 1fr 1.2fr; gap: 50px; max-width: 1300px; width: 100%; z-index: 10; }
+        .section-header h2 { font-size: clamp(2.5rem, 5vw, 4rem); margin-bottom: 25px; letter-spacing: -1px; }
+        .bento-container { display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: minmax(150px, auto); gap: 25px; max-width: 1300px; width: 100%; z-index: 10; }
+        .stream-grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 20px; max-width: 1300px; width: 100%; z-index: 10; }
+        .emotes-gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 15px; }
+
+        /* =========================================
+           🃏 UI CARDS & 3D (PC)
+           ========================================= */
+        .glass-card {
+            background: linear-gradient(135deg, var(--glass-highlight), var(--glass-solid)); border: 1px solid var(--glass-border);
+            border-top-color: rgba(255, 255, 255, 0.15); border-left-color: rgba(255, 255, 255, 0.15);
+            border-radius: 16px; padding: 30px; display: flex; flex-direction: column;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.4); transform-style: preserve-3d; --mouse-x: 0; --mouse-y: 0;
+            transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1), border-color 0.4s; will-change: transform;
+        }
+
+        @media (min-width: 901px) {
+            .glass-card.tilt-element:hover { transition: none; border-color: rgba(255, 255, 255, 0.2); transform: perspective(1000px) rotateX(calc(var(--mouse-y) * -6deg)) rotateY(calc(var(--mouse-x) * 6deg)) scale3d(1.02, 1.02, 1.02) !important; z-index: 20; }
+            .glass-card:hover > * { transform: translateZ(40px) scale(1); filter: drop-shadow(0px 15px 20px rgba(0, 0, 0, 0.6)); }
+            .glass-card:hover > *:hover { transform: translateZ(55px) scale(1.05); filter: drop-shadow(0px 20px 25px rgba(0, 0, 0, 0.8)); cursor: none; }
+        }
+
+        .glass-card > * { transform: translateZ(10px) scale(1); filter: drop-shadow(0px 2px 4px rgba(0, 0, 0, 0.3)); transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1), filter 0.4s ease; }
+
+        .img-placeholder { background: rgba(0, 0, 0, 0.6); border: 1px dashed rgba(255, 255, 255, 0.2); border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: rgba(255, 255, 255, 0.6); font-family: 'JetBrains Mono', monospace; font-size: 0.9rem; text-align: center; padding: 20px; position: relative; overflow: hidden; flex-grow: 1; box-shadow: 0 10px 20px rgba(0, 0, 0, 0.3); }
+        .img-placeholder::after { content: ''; position: absolute; top: 0; left: -100%; width: 50%; height: 100%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent); animation: shine 4s infinite; }
+        @keyframes shine { to { left: 200%; } }
+
+        .anim-screen { width: 100%; max-width: 1000px; aspect-ratio: 16/9; border-radius: 16px; border: 2px solid var(--secondary-violet); box-shadow: 0 15px 40px rgba(157, 80, 255, 0.2); margin-top: 30px; display: flex; justify-content: center; align-items: center; position: relative; background: #000; overflow: hidden; transition: transform 0.3s ease; }
+        .anim-screen::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0, 0, 0, 0.1) 2px, rgba(0, 0, 0, 0.1) 4px); pointer-events: none; }
+        .play-btn { width: 80px; height: 80px; background: rgba(255, 45, 125, 0.2); border: 2px solid var(--accent-pink); border-radius: 50%; display: flex; justify-content: center; align-items: center; font-size: 2rem; padding-left: 5px; transition: all 0.3s; color: var(--accent-pink); z-index: 2; }
+        .anim-screen:hover { transform: scale(1.02); } .anim-screen:hover .play-btn { transform: scale(1.1); background: var(--accent-pink); color: white; box-shadow: 0 0 30px var(--accent-pink); }
+
+        .color-palette { display: flex; height: 50px; border-radius: 8px; overflow: hidden; margin: 15px 0; } .color-palette .color { flex: 1; transition: flex 0.3s cubic-bezier(0.25, 0.8, 0.25, 1); } .color-palette .color:hover { flex: 1.5; }
+        .emote-slot { aspect-ratio: 1/1; background: rgba(0, 0, 0, 0.3); border: 1px solid var(--glass-border); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; color: var(--accent-pink); font-weight: bold; transition: transform 0.3s, background 0.3s, box-shadow 0.3s; }
+        .emote-slot:hover { background: var(--accent-pink); color: white; transform: translate3d(0, -5px, 0) scale(1.05); box-shadow: 0 10px 20px rgba(255, 45, 125, 0.3); }
+
+        .scroll-indicator { width: 26px; height: 42px; border: 2px solid rgba(255, 255, 255, 0.3); border-radius: 20px; position: relative; transition: border-color 0.3s, box-shadow 0.3s; }
+        .scroll-indicator:hover { border-color: var(--primary-blue); box-shadow: 0 0 15px rgba(0, 209, 255, 0.5); }
+        .scroll-indicator::after { content: ''; position: absolute; top: 8px; left: 50%; width: 4px; height: 8px; background: var(--primary-blue); border-radius: 2px; animation: scrollWheel 2s infinite cubic-bezier(0.65, 0, 0.35, 1); }
+        @keyframes scrollWheel { 0% { transform: translate3d(-50%, 0, 0); opacity: 1; } 100% { transform: translate3d(-50%, 15px, 0); opacity: 0; } }
+
+        /* =========================================
+           🚀 BOUTON : CAPSULE DE VERRE 3D
+           ========================================= */
+        .btn-wrapper { margin-top: 30px; perspective: 1000px; }
+        .btn-capsule {
+            position: relative; width: 320px; height: 80px; display: flex; justify-content: center; align-items: center;
+            background: transparent; border: none; outline: none; transform-style: preserve-3d; cursor: pointer;
+            transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
+        }
+        .capsule-back {
+            position: absolute; inset: 0; border-radius: 50px; background: linear-gradient(135deg, rgba(35, 20, 60, 0.4), rgba(25, 15, 45, 0.8));
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.5), inset 0 0 20px rgba(157, 80, 255, 0.2); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+            transform: translateZ(-20px); transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1), box-shadow 0.4s ease;
+        }
+        .capsule-text {
+            position: relative; font-size: 1.5rem; font-weight: 800; z-index: 2; transform: translateZ(0px);
+            transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1), text-shadow 0.4s ease; pointer-events: none;
+        }
+        .capsule-front {
+            position: absolute; inset: 0; border-radius: 50px;
+            background: linear-gradient(135deg, rgba(255,255,255,0.15) 0%, rgba(255,255,255,0) 40%, rgba(255,255,255,0) 60%, rgba(255,255,255,0.05) 100%);
+            border: 1px solid rgba(255,255,255,0.2); border-bottom-color: rgba(255,255,255,0.05); border-right-color: rgba(255,255,255,0.05);
+            backdrop-filter: blur(1.5px); -webkit-backdrop-filter: blur(1.5px);
+            transform: translateZ(20px); z-index: 3; transition: transform 0.4s cubic-bezier(0.25, 0.8, 0.25, 1), border-color 0.4s ease; pointer-events: none;
+        }
+        .btn-capsule:hover { transform: scale(1.05); }
+        .btn-capsule:hover .capsule-back { transform: translateZ(-30px); box-shadow: 0 25px 50px rgba(255, 45, 125, 0.3), inset 0 0 30px rgba(157, 80, 255, 0.5); }
+        .btn-capsule:hover .capsule-text { transform: translateZ(15px); text-shadow: 0 0 20px rgba(255, 45, 125, 0.6); }
+        .btn-capsule:hover .capsule-front { transform: translateZ(40px); border-color: rgba(255, 255, 255, 0.4); background: linear-gradient(135deg, rgba(255,255,255,0.25) 0%, rgba(255,255,255,0) 40%, rgba(255,255,255,0) 60%, rgba(255,255,255,0.1) 100%); }
+
+        /* =========================================
+           📱 RESPONSIVE & PARALLAXE MOBILE
+           ========================================= */
+        @media (max-width: 900px) {
+            .slider-container { scroll-snap-type: none; overflow-y: auto; overflow-x: hidden; }
+            section { height: auto; min-height: 100vh; padding: 60px 20px; scroll-snap-align: none; }
+            #interactive { padding-bottom: 150px; }
+            .stagger-1, .stagger-2, .stagger-3 { opacity: 1; transform: none; transition: none; }
+            .concept-container, .bento-container, .stream-grid { grid-template-columns: 1fr; grid-auto-rows: auto; height: auto; gap: 20px; }
+            .span-col-2, .span-col-3, .span-row-2 { grid-column: 1 / -1 !important; grid-row: auto !important; }
+            .glass-card[style*="flex-direction: row"] { flex-direction: column !important; align-items: flex-start !important; }
+            .cursor, .cursor-trail { display: none; } * { cursor: auto; }
+
+            .glass-card {
+                border-color: rgba(255, 255, 255, calc(0.08 + 0.22 * var(--focus, 0))) !important;
+                box-shadow: 0 calc(15px + 10px * var(--focus, 0)) calc(35px + 15px * var(--focus, 0)) rgba(0, 0, 0, calc(0.4 + 0.2 * var(--focus, 0))) !important;
+                z-index: calc(10 + 10 * var(--focus, 0));
+            }
+            .glass-card > * {
+                transform: translateZ(calc(0px + 30px * var(--focus, 0))) scale(calc(1 + 0.05 * var(--focus, 0))) !important;
+                filter: drop-shadow(0px calc(2px + 8px * var(--focus, 0)) calc(4px + 11px * var(--focus, 0)) rgba(0, 0, 0, calc(0.3 + 0.2 * var(--focus, 0)))) !important;
+                transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), filter 0.3s ease !important;
+            }
+            .glass-card > *.mobile-pop { transform: translateZ(60px) scale(1.15) !important; filter: drop-shadow(0px 15px 25px rgba(0, 0, 0, 0.8)) !important; z-index: 50; }
+
+            .btn-capsule { transform: scale(0.9); }
+            .btn-capsule:active .capsule-back { transform: translateZ(-15px); }
+            .btn-capsule:active .capsule-text { transform: translateZ(5px); }
+            .btn-capsule:active .capsule-front { transform: translateZ(15px); }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="preloader">
+        <div class="loader-text">[ CONNEXION AU TERMINAL OZARUKAI... ]</div>
+    </div>
+    <div id="js-fps" class="fps-counter">60 FPS<br><span style="font-size: 0.7em; color: rgba(255,255,255,0.7);">Calcul en cours...</span></div>
+
+    <div class="cursor" id="cursor"></div>
+    <div class="cursor-trail" id="cursorTrail"></div>
+
+    <div class="smoke-container">
+        <canvas id="particle-canvas"></canvas>
+        <div class="smoke-layer-back"> <div class="smoke-blob smoke-back-1"></div> <div class="smoke-blob smoke-back-2"></div> </div>
+        <div class="industrial-grid"></div>
+        <div class="smoke-layer-front"> <div class="smoke-blob smoke-front-cyan"></div> <div class="smoke-blob smoke-front-pink"></div> </div>
+        <div class="grid-overlay"></div>
+    </div>
+
+    <div class="slider-container" id="mainSlider">
+
+        <section id="intro">
+            <div class="hero-circle"></div>
+            <div class="intro-content">
+                <span class="tagline intro-anim-1">// Création d'une identité visuelle // Rebranding</span>
+
+                <div class="title-wrapper intro-anim-2">
+                    <div class="lens-flare"></div>
+                    <div class="svg-title-glow"></div>
+                    <div class="svg-title-outline"></div>
+                    <div class="svg-title-mask"></div>
+                </div>
+
+                <h1 class="sr-only">OZARUKAI</h1>
+
+                <p class="subtitle intro-anim-3">Proposition de projet : donner à ton avatar une place centrale dans l'ensemble de ton univers visuel.<br><br>
+                    L'objectif : marquer les esprits, <span>renforcer l'attachement</span> de ta communauté et offrir une expérience unique à tes viewers.</p>
+            </div>
+            <div class="intro-anim-4" style="position: absolute; bottom: 30px; display: flex; flex-direction: column; align-items: center; gap: 10px; z-index: 100;">
+                <div class="scroll-indicator" onclick="document.getElementById('concept').scrollIntoView({behavior: 'smooth'})"></div>
+                <div style="font-family: 'JetBrains Mono'; font-size: 0.75rem; color: rgba(240, 245, 255, 0.6); display: flex; gap: 20px; letter-spacing: 1px;">
+                    <span>CONÇU PAR SORA RENARD</span><span>|</span><span>2026 DESIGN</span>
+                </div>
+            </div>
+        </section>
+
+
+
+        <!-- CONCEPT ART MASCOTTE (Utilise la balise img) -->
+        <section id="concept">
+            <div class="concept-container">
+                <div>
+                    <div class="section-header">
+                        <span class="tagline stagger-1">// Étape 01 : Le Cœur de l'Identité</span>
+                        <h2 class="stagger-2">L'AVATAR<br>CENTRAL</h2>
+                    </div>
+                    <div class="glass-card tilt-element stagger-3 plx" style="--depth: 8px;">
+                        <h3 class="syne-font" style="margin-bottom: 15px; font-size: 1.5rem;">Le Gorille Anthropomorphe</h3>
+                        <p style="margin-bottom: 20px; line-height: 1.6; color: #ccc;">Plus qu'un logo, une mascotte vivante. Un design conçu pour être décliné à l'infini tout
+                            en restant le pilier de ton image.</p>
+                        <div>
+                            <span class="tag">Force Tranquille</span>
+                            <span class="tag" style="border-color: var(--accent-pink); color: var(--accent-pink);">Humour</span>
+                            <span class="tag" style="border-color: var(--secondary-violet); color: var(--secondary-violet);">Proximité</span>
+                        </div>
+                    </div>
+                </div>
+                <!-- 🎯 IMAGE CLASSIQUE VIA FICHIER LOCAL ICI -->
+                <div class="real-image-container stagger-3 plx" style="--depth: -12px; min-height: 400px; padding: 20px;">
+                    <img src="https://cdn.midjourney.com/u/540b9805-a0e9-4912-b5cb-3f4cc71b79f8/6d04c86d6252e6e619823c70bef4dd323648693892e10632f557b571c0fc6913.webp" alt="Concept Art Mascotte">
+                </div>
+            </div>
+        </section>
+
+        <section id="ecosystem">
+            <div class="bento-container">
+                <div class="section-header full-width">
+                    <span class="tagline stagger-1">// Étape 02 : Ta vitrine</span>
+                    <h2 class="stagger-2">FONDATIONS STATIQUES</h2>
+                </div>
+                <div class="glass-card tilt-element stagger-3 plx" style="--depth: 6px;">
+                    <h3 class="syne-font" style="font-size: 1.4rem;">Charte Graphique</h3>
+                    <div class="color-palette">
+                        <div class="color" style="background: var(--bg-deep); border: 1px solid rgba(255,255,255,0.1);"></div>
+                        <div class="color" style="background: var(--secondary-violet);"></div>
+                        <div class="color" style="background: var(--primary-blue);"></div>
+                        <div class="color" style="background: var(--accent-pink);"></div>
+                        <div class="color" style="background: var(--text-white);"></div>
+                    </div>
+                    <p style="font-size: 0.9rem; font-family: 'JetBrains Mono'; opacity: 0.7;">RAJDHANI / SYNE / JETBRAINS</p>
+                </div>
+
+                <!-- BANNIÈRE & PROFIL (Utilisation d'un background) -->
+                <div class="glass-card tilt-element stagger-3 span-col-2 plx" style="--depth: -5px;">
+                    <h3 class="syne-font" style="font-size: 1.4rem;">Bannière & Photo de Profil</h3>
+                    <!-- 🎯 IMAGE CLASSIQUE VIA FICHIER LOCAL ICI -->
+                    <div class="real-image-container" style="height: 150px; margin-top: 15px; background-image: url('https://cdn.midjourney.com/u/540b9805-a0e9-4912-b5cb-3f4cc71b79f8/03efae9ec0ffc4c3c6d93423777feab1b606bfe843acf59f0dca22536065f5c8.png'); background-size: cover; background-position: center; position: relative;">
+                        <!-- L'icône de profil incrustée -->
+                        <img src="https://cdn.midjourney.com/u/540b9805-a0e9-4912-b5cb-3f4cc71b79f8/89f51a28343518704d09e07973a5e3a15655f601b1c8a049fac917290b9f0b2f.webp" alt="Icône" style="position: absolute; bottom: 15px; left: 15px; width: 100px; height: 100px; border-radius: 50%; border: 2px solid var(--bg-deep);">
+                    </div>
+                </div>
+
+                <div class="glass-card tilt-element stagger-3 span-col-3 plx" style="flex-direction: row; align-items: center; gap: 30px; flex-wrap: wrap; --depth: 10px;">
+                    <div style="flex: 1; min-width: 250px;">
+                        <h3 class="syne-font" style="font-size: 1.4rem;">Panneaux "À Propos"</h3>
+                        <p style="margin-top: 10px; color: #ccc;">Panneaux illustrés sous le stream.</p>
+                    </div>
+                    <div style="flex: 2; display: flex; gap: 15px; height: 120px; min-width: 100%; width: 100%;">
+                        <div class="img-placeholder">FAQ</div>
+                        <div class="img-placeholder">RÉSEAUX</div>
+                        <div class="img-placeholder">SETUP</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="animation">
+            <div class="intro-content" style="max-width: 1000px; width: 100%;">
+                <span class="tagline stagger-1">// Étape 03 : L'Ambiance</span>
+                <h2 class="stagger-2">ÉCRAN D'ATTENTE</h2>
+                <p class="subtitle stagger-3" style="margin-top: 20px;">Plonger tes viewers dans l'ambiance <span style="text-shadow: 0 0 10px var(--secondary-violet);">Cyber-Zen</span> dès les premières secondes.</p>
+                <div class="anim-screen stagger-3 plx" style="--depth: 12px;">
+                    <div class="play-btn">▶</div>
+                    <div style="position: absolute; bottom: 20px; left: 20px; font-family: 'JetBrains Mono'; font-size: 0.9rem; color: rgba(255,255,255,0.5);">[ STARTING_SOON_MOCKUP.MP4 ]</div>
+                </div>
+            </div>
+        </section>
+
+        <section id="interactive">
+            <div class="stream-grid">
+                <div class="section-header full-width">
+                    <span class="tagline stagger-1">// Étape 04 : Le direct</span>
+                    <h2 class="stagger-2">EXPÉRIENCE IN-STREAM</h2>
+                </div>
+
+                <div class="glass-card tilt-element stagger-3 span-row-2 plx" style="--depth: 10px;">
+                    <h3 class="syne-font" style="color: var(--primary-blue); font-size: 1.6rem; margin-bottom: 10px;">Alertes & Overlays</h3>
+                    <p style="font-size: 1.1rem; margin-bottom: 20px; color: #ccc;">Alertes personnalisées (Subs, Dons, Raids) mettant en scène le gorille.</p>
+                    <div class="img-placeholder" style="border: 1px solid var(--primary-blue); background: rgba(0,209,255,0.05); min-height: 200px;">
+                        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--primary-blue)" stroke-width="2" style="margin-bottom: 10px;">
+                            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                            <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                        </svg>
+                        <span style="color: var(--primary-blue);">[ Preview : Alerte Animée ]</span>
+                    </div>
+                </div>
+
+                <div class="glass-card tilt-element stagger-3 plx" style="--depth: -6px;">
+                    <h3 class="syne-font" style="font-size: 1.4rem;">Émotes Exclusives</h3>
+                    <div class="emotes-gallery">
+                        <div class="emote-slot">HYPE</div>
+                        <div class="emote-slot">ZEN</div>
+                        <div class="emote-slot">GG</div>
+                        <div class="emote-slot" style="color: var(--primary-blue); border-color: var(--primary-blue);">RAID</div>
+                        <div class="emote-slot">?</div>
+                        <div class="emote-slot">LOVE</div>
+                    </div>
+                </div>
+
+                <div class="glass-card tilt-element stagger-3 plx" style="--depth: 8px;">
+                    <h3 class="syne-font" style="font-size: 1.4rem;">Transitions Stinger</h3>
+                </div>
+
+                <div class="stagger-3 full-width" style="display: flex; justify-content: center; padding-top: 20px;">
+                    <div class="btn-wrapper">
+                        <button class="btn-capsule" onclick="window.location.href='mailto:sora.renard.ttt@gmail.com?subject=Lancement du projet Rebranding Ozarukai'">
+                            <div class="capsule-back"></div>
+                            <span class="capsule-text syne-font">LANCER LE PROJET</span>
+                            <div class="capsule-front"></div>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </div>
+
+    <script>
+        window.addEventListener('load', () => {
+            const preloader = document.getElementById('preloader');
+            setTimeout(() => {
+                preloader.style.opacity = '0';
+                setTimeout(() => { document.getElementById('intro').classList.add('play-anim'); }, 300);
+                setTimeout(() => { preloader.style.visibility = 'hidden'; preloader.style.pointerEvents = 'none'; }, 1000);
+            }, 800);
+        });
+
+        const fpsElem = document.getElementById('js-fps');
+        let frameCount = 0; let lastTime = performance.now(); let frameTimes = [];
+        const updateFPS = () => {
+            const now = performance.now(); const delta = now - lastTime; lastTime = now;
+            frameTimes.push(delta); if (frameTimes.length > 30) frameTimes.shift();
+            frameCount++;
+            if (frameCount >= 30) {
+                const avgFrameTime = frameTimes.reduce((a, b) => a + b, 0) / frameTimes.length;
+                const currentFps = Math.min(60, Math.round(1000 / avgFrameTime));
+                fpsElem.innerHTML = `${currentFps} FPS <br> <span style="font-size: 0.85em; color: rgba(255,255,255,0.8);">${avgFrameTime.toFixed(1)} ms / frame</span>`;
+                if (avgFrameTime < 10) fpsElem.style.color = 'var(--primary-blue)';
+                else if (avgFrameTime < 16) fpsElem.style.color = '#FFA500';
+                else fpsElem.style.color = 'var(--accent-pink)';
+                frameCount = 0;
+            }
+            requestAnimationFrame(updateFPS);
+        };
+        requestAnimationFrame(updateFPS);
+
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach(entry => { if (entry.isIntersecting) entry.target.classList.add('active'); });
+        }, { threshold: 0.3 });
+        document.querySelectorAll('section:not(#intro)').forEach(sec => observer.observe(sec));
+
+        const canvas = document.getElementById('particle-canvas');
+        const ctx = canvas.getContext('2d');
+        let particlesArray = [];
+        canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+
+        class Particle {
+            constructor() {
+                this.x = Math.random() * canvas.width; this.y = Math.random() * canvas.height;
+                this.size = Math.random() * 2 + 0.5;
+                this.speedX = Math.random() * 1 - 0.5; this.speedY = Math.random() * 1 - 0.5;
+                this.color = Math.random() > 0.5 ? '#00D1FF' : '#9D50FF';
+            }
+            update() {
+                this.x += this.speedX; this.y += this.speedY;
+                if(this.x > canvas.width) this.x = 0; if(this.x < 0) this.x = canvas.width;
+                if(this.y > canvas.height) this.y = 0; if(this.y < 0) this.y = canvas.height;
+            }
+            draw() {
+                ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2); ctx.fill();
+            }
+        }
+        function initParticles() {
+            particlesArray = []; let numberOfParticles = window.innerWidth < 900 ? 30 : 60;
+            for(let i=0; i<numberOfParticles; i++){ particlesArray.push(new Particle()); }
+        }
+        initParticles();
+        function animateParticles() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            for(let i=0; i<particlesArray.length; i++){ particlesArray[i].update(); particlesArray[i].draw(); }
+            requestAnimationFrame(animateParticles);
+        }
+        animateParticles();
+        window.addEventListener('resize', () => { canvas.width = window.innerWidth; canvas.height = window.innerHeight; initParticles(); });
+
+        let targetParallaxX = 0, targetParallaxY = 0;
+        let currentParallaxX = 0, currentParallaxY = 0;
+        const isMobile = window.innerWidth < 900;
+        const tiltElements = document.querySelectorAll('.tilt-element');
+        const mainSlider = document.getElementById('mainSlider');
+        const cardElements = document.querySelectorAll('.glass-card > *');
+
+        if (!isMobile) {
+            const cursor = document.getElementById('cursor');
+            const trail = document.getElementById('cursorTrail');
+            let mouseX = window.innerWidth / 2, mouseY = window.innerHeight / 2;
+            let cursorX = mouseX, cursorY = mouseY, trailX = mouseX, trailY = mouseY;
+
+            document.addEventListener('mousemove', e => {
+                mouseX = e.clientX; mouseY = e.clientY;
+                targetParallaxX = (mouseX / window.innerWidth) * 2 - 1;
+                targetParallaxY = (mouseY / window.innerHeight) * 2 - 1;
+            });
+
+            const renderEngine = () => {
+                cursorX += (mouseX - cursorX) * 0.4; cursorY += (mouseY - cursorY) * 0.4;
+                trailX += (mouseX - trailX) * 0.15; trailY += (mouseY - trailY) * 0.15;
+                cursor.style.transform = `translate3d(calc(${cursorX}px - 50%), calc(${cursorY}px - 50%), 0)`;
+                trail.style.transform = `translate3d(calc(${trailX}px - 50%), calc(${trailY}px - 50%), 0)`;
+
+                currentParallaxX += (targetParallaxX - currentParallaxX) * 0.1;
+                currentParallaxY += (targetParallaxY - currentParallaxY) * 0.1;
+                document.body.style.setProperty('--px', currentParallaxX);
+                document.body.style.setProperty('--py', currentParallaxY);
+                requestAnimationFrame(renderEngine);
+            };
+            requestAnimationFrame(renderEngine);
+
+            document.body.addEventListener('mouseover', (e) => { if (e.target.closest('button, .scroll-indicator, .emote-slot, .color, .play-btn')) cursor.classList.add('hover'); });
+            document.body.addEventListener('mouseout', (e) => { if (e.target.closest('button, .scroll-indicator, .emote-slot, .color, .play-btn')) cursor.classList.remove('hover'); });
+
+            tiltElements.forEach(el => {
+                let isTicking = false;
+                el.addEventListener('mousemove', e => {
+                    if (!isTicking) {
+                        window.requestAnimationFrame(() => {
+                            const rect = el.getBoundingClientRect();
+                            const x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+                            const y = ((e.clientY - rect.top) / rect.height) * 2 - 1;
+                            el.style.setProperty('--mouse-x', x); el.style.setProperty('--mouse-y', y);
+                            isTicking = false;
+                        });
+                        isTicking = true;
+                    }
+                });
+                el.addEventListener('mouseleave', () => { el.style.setProperty('--mouse-x', 0); el.style.setProperty('--mouse-y', 0); });
+            });
+
+        } else {
+            let isScrolling = false;
+            const updateMobileCards = () => {
+                const windowHeight = window.innerHeight;
+                const windowCenter = windowHeight / 2;
+                tiltElements.forEach(card => {
+                    const rect = card.getBoundingClientRect();
+                    const cardCenter = rect.top + rect.height / 2;
+                    let position = (cardCenter - windowCenter) / (windowHeight / 1.5);
+                    position = Math.max(-1, Math.min(1, position));
+                    const scale = 1 - (Math.abs(position) * 0.1);
+                    const rotateX = position * -20;
+                    const focus = 1 - Math.abs(position);
+                    card.style.transform = `perspective(1000px) rotateX(${rotateX}deg) scale3d(${scale}, ${scale}, ${scale})`;
+                    card.style.setProperty('--focus', focus);
+                });
+                isScrolling = false;
+            };
+
+            mainSlider.addEventListener('scroll', () => {
+                if (!isScrolling) {
+                    window.requestAnimationFrame(updateMobileCards);
+                    isScrolling = true;
+                }
+            }, { passive: true });
+            updateMobileCards();
+
+            cardElements.forEach(el => {
+                el.addEventListener('click', (e) => {
+                    if (e.target.closest('button')) return;
+                    e.stopPropagation();
+                    const isAlreadyPop = el.classList.contains('mobile-pop');
+                    cardElements.forEach(other => other.classList.remove('mobile-pop'));
+                    if (!isAlreadyPop) el.classList.add('mobile-pop');
+                });
+            });
+            document.addEventListener('click', () => { cardElements.forEach(el => el.classList.remove('mobile-pop')); });
+        }
+    </script>
+</body>
+</html>

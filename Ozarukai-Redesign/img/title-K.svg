@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 800" width="100%" style="max-width: 300px; display: block; margin: auto;">
+    <!-- 
+      Logotype: OZARUKAI
+      Lettre: K (Version Diagonales 45° & Jambe Flottante)
+      Grille: 850x800 | Fût: 220 | Bras horizontal: 310 | Stencil cut: 40px
+    -->
+    
+    <!-- Le Fût et le Bras Supérieur (Fusionnés) -->
+    <path d="
+        M 100 0 
+        L 220 0 
+        L 220 320 
+        L 540 0 
+        L 750 0 
+        L 850 100 
+        L 440 510 
+        L 220 510 
+        L 220 800 
+        L 0 800 
+        L 0 100 
+        Z
+    " fill="#00D1FF" />
+
+    <!-- La Jambe Inférieure (Flottante, coupée à Y:550) -->
+    <path d="
+        M 290 550 
+        L 600 550 
+        L 850 800 
+        L 540 800 
+        Z
+    " fill="#00D1FF" />
+</svg>

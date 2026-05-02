@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 800" width="100%" style="max-width: 300px; display: block; margin: auto;">
+    <!-- 
+      Logotype: OZARUKAI
+      Lettre: O (Version "Cyber-Zen Gorille")
+      Grille: 850x800 | Graisse: 220 | Biseaux extérieurs: 100 | Stencil cut: 40px
+    -->
+    <path d="
+        M 100 0 
+        L 280 0 
+        L 280 220 
+        L 220 220 
+        L 220 580 
+        L 630 580 
+        L 630 220 
+        L 320 220 
+        L 320 0 
+        L 750 0 
+        L 850 100 
+        L 850 700 
+        L 750 800 
+        L 100 800 
+        L 0 700 
+        L 0 100 
+        Z
+    " fill="#00D1FF" />
+</svg>

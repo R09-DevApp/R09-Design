@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="100%" style="max-width: 300px; display: block; margin: auto;">
+    <!-- 
+      Logotype: OZARUKAI
+      Lettre: Z (Version Lame Cyber)
+      Grille: 800x800 | Graisse Y: 220 | Stencil cut: 40px (Y: 220 à 260)
+    -->
+    
+    <!-- Barre Supérieure (Biseau Haut-Gauche) -->
+    <path d="
+        M 100 0 
+        L 800 0 
+        L 800 220 
+        L 0 220 
+        L 0 100 
+        Z
+    " fill="#00D1FF" />
+    
+    <!-- Diagonale & Barre Inférieure (Biseau Bas-Droite) -->
+    <path d="
+        M 460 260 
+        L 760 260 
+        L 440 580 
+        L 800 580 
+        L 800 700 
+        L 700 800 
+        L 0 800 
+        L 0 580 
+        L 140 580 
+        Z
+    " fill="#00D1FF" />
+</svg>
