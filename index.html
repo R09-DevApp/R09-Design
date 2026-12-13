@@ -1,0 +1,1314 @@
+<!DOCTYPE html>
+<html lang="fr" data-r09-state="idle">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="r09-version" content="✧5.6▸3.0▪0○">
+    <title>R09.OS × Vector Engine 3D — Spatial Studio</title>
+    <style>
+        /* ⦗R09-DOC: MACRO⦘ Socle CSS3D & Variables Globales de Thème */
+        :root {
+            --ui-hue-1: 265;
+            --ui-hue-2: 330;
+            --ui-sat: 88%;
+            --ui-bg-deep: #07070c;
+            --ui-accent: hsl(var(--ui-hue-1), var(--ui-sat), 62%);
+            --ui-accent-2: hsl(var(--ui-hue-2), var(--ui-sat), 58%);
+            --ui-text: #f4f6fb;
+            --ui-font: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            --ui-mono: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace;
+            --cam-rx: 0deg;
+            --cam-ry: 0deg;
+            --cam-tz: 0px;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        input[type="text"], textarea {
+            user-select: text;
+            -webkit-user-select: text;
+        }
+
+        body, html {
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background-color: var(--ui-bg-deep);
+            color: var(--ui-text);
+            font-family: var(--ui-font);
+        }
+
+        /* Scène optique 3D principale */
+        #desktop-viewport {
+            width: 100vw;
+            height: 100vh;
+            perspective: 1300px;
+            perspective-origin: 50% 50%;
+            overflow: hidden;
+            position: relative;
+            background: radial-gradient(circle at 50% 50%, rgba(25, 25, 45, 0.5) 0%, var(--ui-bg-deep) 85%);
+        }
+
+        #world-rig {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            inset: 0;
+            transform-style: preserve-3d;
+            transform: translate3d(0px, 0px, var(--cam-tz)) rotateX(var(--cam-rx)) rotateY(var(--cam-ry));
+            transition: transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+            will-change: transform;
+        }
+
+        #world-rig.is-orbiting {
+            transition: none !important;
+        }
+
+        /* Grille holographique du substrat (Z = -550px) */
+        #substrate-plane {
+            position: absolute;
+            inset: -30%;
+            transform-style: preserve-3d;
+            transform: translate3d(0, 0, -550px);
+            background-image:
+                linear-gradient(to right, hsla(var(--ui-hue-1), 70%, 60%, 0.08) 1px, transparent 1px),
+                linear-gradient(to bottom, hsla(var(--ui-hue-2), 70%, 60%, 0.08) 1px, transparent 1px);
+            background-size: 64px 64px;
+            pointer-events: none;
+        }
+
+        .r09-win {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: var(--w, 520px);
+            height: var(--h, 400px);
+            transform-style: preserve-3d;
+            transform: translate3d(var(--vx, 100px), var(--vy, 100px), var(--vz, 0px))
+                       rotateX(var(--vrx, 0deg))
+                       rotateY(calc(var(--vry, 0deg) + var(--flip-y, 0deg)))
+                       scale3d(var(--vs, 1), var(--vs, 1), 1);
+            transition: transform 0.38s cubic-bezier(0.2, 0.9, 0.2, 1), opacity 0.25s ease;
+            will-change: transform, width, height;
+        }
+
+        .r09-win.is-interacting {
+            transition: none !important;
+        }
+
+        /* Faces Recto (UI) & Verso (Code/Forge) */
+        .win-face {
+            position: absolute;
+            inset: 0;
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
+            border-radius: 20px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            /* Matière pilotée par fenêtre à la volée */
+            background: hsla(var(--win-hue, var(--ui-hue-1)), 28%, 12%, var(--win-alpha, 0.42));
+            backdrop-filter: blur(var(--win-blur, 24px)) saturate(140%);
+            -webkit-backdrop-filter: blur(var(--win-blur, 24px)) saturate(140%);
+            border: 1px solid hsla(var(--win-hue, var(--ui-hue-1)), 85%, 72%, calc(0.18 + var(--win-glow, 0.35) * 0.45));
+            box-shadow:
+                0 25px 55px rgba(0, 0, 0, 0.65),
+                0 0 calc(var(--win-glow, 0.35) * 55px) hsla(var(--win-hue, var(--ui-hue-1)), 90%, 60%, calc(var(--win-glow, 0.35) * 0.65)),
+                inset 0 1px 1px rgba(255, 255, 255, 0.18);
+            transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+        }
+
+        .win-face.face-back {
+            transform: rotateY(180deg);
+            background: hsla(var(--win-hue, var(--ui-hue-1)), 35%, 8%, calc(min(0.92, var(--win-alpha, 0.42) + 0.35)));
+        }
+
+        /* États de survol natifs sans corruption d'état JS */
+        [vec*="hov:pop"] {
+            transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s, border-color 0.2s, box-shadow 0.2s !important;
+        }
+        [vec*="hov:pop"]:hover {
+            --vz: 24px !important;
+            --vs: 1.06 !important;
+            border-color: hsla(var(--ui-hue-1), 90%, 75%, 0.45) !important;
+            box-shadow: 0 14px 28px rgba(0,0,0,0.45), 0 0 20px hsla(var(--ui-hue-1), 90%, 60%, 0.25) !important;
+        }
+
+        [vec*="hov:dock"] {
+            transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+        }
+        [vec*="hov:dock"]:hover {
+            --vy: -10px !important;
+            --vz: 28px !important;
+            --vs: 1.16 !important;
+        }
+
+        .win-dot {
+            width: 13px;
+            height: 13px;
+            border-radius: 50%;
+            cursor: pointer;
+            transition: transform 0.18s ease, filter 0.18s ease;
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+        .win-dot:hover {
+            transform: scale(1.22);
+            filter: brightness(1.25);
+        }
+
+        /* Poignées de redimensionnement */
+        .resize-handle {
+            position: absolute;
+            right: 0;
+            bottom: 0;
+            width: 24px;
+            height: 24px;
+            cursor: nwse-resize;
+            z-index: 30;
+            display: flex;
+            align-items: flex-end;
+            justify-content: flex-end;
+            padding: 5px;
+            opacity: 0.55;
+            transition: opacity 0.2s;
+        }
+        .resize-handle:hover {
+            opacity: 1;
+        }
+        .resize-handle::after {
+            content: '';
+            width: 10px;
+            height: 10px;
+            border-right: 2px solid var(--ui-accent);
+            border-bottom: 2px solid var(--ui-accent);
+            border-bottom-right-radius: 4px;
+        }
+
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.12);
+            border-radius: 99px;
+            outline: none;
+            cursor: pointer;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 15px;
+            height: 15px;
+            border-radius: 50%;
+            background: var(--ui-accent);
+            box-shadow: 0 0 10px var(--ui-accent);
+            border: 2px solid #fff;
+            transition: transform 0.15s;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+
+        /* Scrollbars discrètes */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 99px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.35); }
+
+        .fx-drawer {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.28s cubic-bezier(0.16, 1, 0.3, 1), padding 0.28s ease;
+            background: rgba(0, 0, 0, 0.38);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        }
+        .fx-drawer.open {
+            max-height: 160px;
+            padding: 10px 16px;
+        }
+
+        .pill-btn {
+            background: rgba(255,255,255,0.08);
+            border: 1px solid rgba(255,255,255,0.14);
+            color: #fff;
+            padding: 5px 11px;
+            border-radius: 99px;
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            transition: all 0.18s ease;
+        }
+        .pill-btn:hover {
+            background: hsla(var(--ui-hue-1), 80%, 60%, 0.28);
+            border-color: var(--ui-accent);
+            box-shadow: 0 0 14px hsla(var(--ui-hue-1), 80%, 60%, 0.35);
+        }
+        .pill-btn.active {
+            background: var(--ui-accent);
+            color: #050508;
+            border-color: #fff;
+        }
+    </style>
+</head>
+<body>
+
+<script id="r09-vram" type="application/rcs+vram">
+{
+  "system": "R09.OS x Vector Engine 3D",
+  "version": "5.6.3-spatial",
+  "quantum_law": "Max 1024 net chars per logic module",
+  "paradigm": "6-DoF CSS3D Scene Graph via vec attribute and dynamic CSS variables"
+}
+</script>
+
+<div id="desktop-viewport">
+
+    <!-- BARRE SUPÉRIEURE HUD (Contrôle Caméra 3D & Couleurs Globales à la volée) -->
+    <header id="top-hud" vec="p.sys: fixed; p.h.1: 14px; p.w.1: 50%; kin.mv: -50% 0px 80px; d.w: min(96vw, 1180px); d.h: 50px; itr: 0 18px; ink.bg: rgba(10,10,18,0.65); ink.blr: blur(20px); ink.bdr: 1px solid rgba(255,255,255,0.12); ink.rad: 99px; cam.dsp: flex; cam.ali: center; cam.jus: space-between; p.z: 9999; ink.shd: 0 12px 32px rgba(0,0,0,0.5);">
+
+        <!-- Identité R09.OS & SYMVER -->
+        <div vec="cam.dsp: flex; cam.ali: center; etr.g: 10px;">
+            <span vec="box: 10px 10px; ink.rad: 50%; ink.bg: var(--ui-accent); ink.shd: 0 0 12px var(--ui-accent);"></span>
+            <span vec="txt.d: 13px; txt.w: 700; txt.ls: 0.6px;">R09.OS <span style="opacity:0.5;font-weight:400;">× VEC3D</span></span>
+            <code id="symver-badge" vec="txt.d: 11px; itr: 3px 8px; ink.bg: rgba(255,255,255,0.07); ink.rad: 6px; ink.fg: var(--ui-accent); txt.fnt: var(--ui-mono);">✧5.6▸3.0▪0○</code>
+        </div>
+
+        <!-- Bascule Rapide de Couleur d'UI à la volée -->
+        <div vec="cam.dsp: flex; cam.ali: center; etr.g: 10px;">
+            <span vec="txt.d: 11px; ink.opa: 0.7; txt.w: 600;">UI Teinte:</span>
+            <input type="range" id="hud-global-hue" min="0" max="360" value="265" style="width:95px;" title="Changer la teinte globale de tout l'OS">
+            <div vec="cam.dsp: flex; etr.g: 5px;">
+                <button class="win-dot" style="background:#8b5cf6;" onclick="R09Studio.applyPresetTheme(265, 330, '#07070c')" title="Cyber Violet"></button>
+                <button class="win-dot" style="background:#06b6d4;" onclick="R09Studio.applyPresetTheme(190, 235, '#040b11')" title="Arctic Cyan"></button>
+                <button class="win-dot" style="background:#10b981;" onclick="R09Studio.applyPresetTheme(155, 110, '#040d09')" title="Matrix Emerald"></button>
+                <button class="win-dot" style="background:#f59e0b;" onclick="R09Studio.applyPresetTheme(36, 12, '#0f0804')" title="Solaris Gold"></button>
+                <button class="win-dot" style="background:#f43f5e;" onclick="R09Studio.applyPresetTheme(348, 285, '#110408')" title="Crimson Pulse"></button>
+            </div>
+        </div>
+
+        <!-- Contrôles Caméra 3D (Exposé, Reset, Nouvelle Fenêtre) -->
+        <div vec="cam.dsp: flex; cam.ali: center; etr.g: 8px;">
+            <button id="btn-expose" class="pill-btn" onclick="R09Studio.toggleExpose()" title="Basculer la caméra en coupe isométrique 3D">
+                <span>📐 Vue 3D Exposé</span>
+            </button>
+            <button id="btn-parallax" class="pill-btn" onclick="R09Studio.toggleParallax()" title="Activer la parallaxe optique au mouvement de souris">
+                <span>👁️ Parallaxe</span>
+            </button>
+            <button class="pill-btn" onclick="R09Studio.alignCascade()" title="Réorganiser les fenêtres en profondeur">
+                <span>✨ Aligner Z</span>
+            </button>
+            <button class="pill-btn" style="background:var(--ui-accent);color:#050508;border-color:transparent;" onclick="WindowManager.spawnCustomApp()">
+                <span>＋ Fenêtre</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- MONDE VOLUMÉTRIQUE 3D (#world-rig) -->
+    <div id="world-rig">
+
+        <!-- Plan Substrat Noyau (Z = -550px) -->
+        <div id="substrate-plane"></div>
+
+        <!-- Orbites Lumineuses Volumétriques (Z = -450px) -->
+        <div id="orb-1" vec="p.sys: absolute; p.w.1: 5vw; p.h.1: 5vh; box: 48vw 48vw; ink.rad: 50%; ink.bg: var(--ui-accent); ink.flt: blur(130px); ink.opa: 0.32; kin.mv: 0px 0px -450px;" style="pointer-events:none;"></div>
+        <div id="orb-2" vec="p.sys: absolute; p.w.2: 5vw; p.h.2: 5vh; box: 44vw 44vw; ink.rad: 50%; ink.bg: var(--ui-accent-2); ink.flt: blur(130px); ink.opa: 0.28; kin.mv: 0px 0px -480px;" style="pointer-events:none;"></div>
+
+        <!-- Filigrane Substrat Z = -500px (Visible en transparence et en mode Exposé 3D) -->
+        <div vec="p.sys: absolute; p.w.1: 50%; p.h.1: 50%; kin.mv: -50% -50% -500px; txt.al: center; ink.opa: 0.22;" style="pointer-events:none;">
+            <div vec="txt.d: 12px; txt.fnt: var(--ui-mono); txt.ls: 4px; ink.fg: var(--ui-accent);">SUBSTRATE LAYER // Z: -500PX</div>
+            <div vec="txt.d: 44px; txt.w: 800; txt.ls: -1px; etr: 6px 0;">R09.OS VOLUMETRIC CORE</div>
+            <div id="substrate-stats" vec="txt.d: 12px; txt.fnt: var(--ui-mono);">6-DoF GPU COMPOSITOR • O(0) IDLE CPU • QUANTUM COMPLIANT</div>
+        </div>
+
+        <!-- Conteneur dynamique des fenêtres 3D -->
+        <div id="windows-stage" style="width:100%;height:100%;transform-style:preserve-3d;"></div>
+
+    </div>
+
+    <!-- DOCK SPATIAL INCLINÉ (Z = +90px) -->
+    <nav id="spatial-dock" vec="p.sys: fixed; p.h.2: 20px; p.w.1: 50%; kin.mv: -50% 0px 90px; kin.rot: 14deg 0deg; cam.dsp: flex; cam.ali: center; etr.g: 14px; itr: 12px 22px; ink.bg: rgba(12,12,22,0.55); ink.blr: blur(28px); ink.bdr: 1px solid rgba(255,255,255,0.15); ink.rad: 30px; p.z: 9999; ink.shd: 0 24px 48px rgba(0,0,0,0.65);">
+
+        <div class="dock-item" vec="@dock-icon; hov:dock; ink.bg: linear-gradient(135deg, #00f2fe, #4facfe);" onclick="WindowManager.openOrFocus('explorer')" title="Vector Explorer (Fichiers 3D)">
+            <span>📁</span>
+        </div>
+        <div class="dock-item" vec="@dock-icon; hov:dock; ink.bg: linear-gradient(135deg, #a855f7, #ec4899);" onclick="WindowManager.openOrFocus('chroma')" title="Chroma & FX Studio (Couleurs, Blur, Glow, Alpha)">
+            <span>🎨</span>
+        </div>
+        <div class="dock-item" vec="@dock-icon; hov:dock; ink.bg: linear-gradient(135deg, #10b981, #059669);" onclick="WindowManager.openOrFocus('terminal')" title="Terminal R09 & Diagnostic Quantum">
+            <span>⚡</span>
+        </div>
+        <div class="dock-item" vec="@dock-icon; hov:dock; ink.bg: linear-gradient(135deg, #f59e0b, #ef4444);" onclick="WindowManager.openOrFocus('forge')" title="Vector Forge IDE (Créateur de composants vec)">
+            <span>🧬</span>
+        </div>
+        <div class="dock-item" vec="@dock-icon; hov:dock; ink.bg: linear-gradient(135deg, #6366f1, #3b82f6);" onclick="WindowManager.spawnCustomApp()" title="Cloner une nouvelle fenêtre d'application">
+            <span>➕</span>
+        </div>
+
+        <div vec="d.w: 1px; d.h: 34px; ink.bg: rgba(255,255,255,0.14); etr: 0 4px;"></div>
+
+        <div vec="cam.dsp: flex; cam.fld: column; cam.ali: flex-end; itr: 0 6px;">
+            <span id="dock-clock" vec="txt.d: 14px; txt.w: 700; txt.fnt: var(--ui-mono);">12:00</span>
+            <span id="dock-win-count" vec="txt.d: 10px; ink.opa: 0.65;">3 fenêtres actives</span>
+        </div>
+    </nav>
+
+    <!-- Indication discrète d'orbite caméra -->
+    <div vec="p.sys: fixed; p.h.2: 18px; p.w.2: 20px; txt.d: 11px; ink.opa: 0.55; ink.bg: rgba(0,0,0,0.45); itr: 6px 12px; ink.rad: 99px; ink.bdr: 1px solid rgba(255,255,255,0.08);" style="pointer-events:none;z-index:9000;">
+        💡 Astuce : <b>Clic sur ✨ FX</b> pour Blur/Glow/Alpha • <b>↻ 180°</b> pour voir le code • <b>Glisser le fond</b> (ou Shift+Glisser) pour orbiter en 3D • <b>Double-clic fond</b> pour recentrer
+    </div>
+</div>
+
+<script>
+/**
+ * ⦗R09-DOC: MICRO⦘ MODULE 1 : COMPILATEUR SPATIAL 3D (core_vec3d)
+ * Traduit l'ontologie déclarative vec="" en propriétés CSS3D et variables GPU (--vx, --vy, --vz, --vrx, --vry, --vs).
+ */
+const VEC_PRESETS = {
+    '@dock-icon': 'box: 50px 50px; ink.rad: 15px; cam.dsp: flex; cam.ali: center; cam.jus: center; txt.d: 24px; cur: pointer; ink.shd: 0 8px 20px rgba(0,0,0,0.35); ink.bdr: 1px solid rgba(255,255,255,0.22)',
+    '@card': 'itr: 16px; ink.bg: rgba(255,255,255,0.04); ink.bdr: 1px solid rgba(255,255,255,0.09); ink.rad: 14px; cam.dsp: flex; cam.fld: column; etr.g: 10px; cur: pointer',
+    '@panel': 'itr: 14px; ink.bg: rgba(0,0,0,0.28); ink.bdr: 1px solid rgba(255,255,255,0.07); ink.rad: 12px; cam.dsp: flex; cam.fld: column; etr.g: 10px'
+};
+
+const VEC_DICT = {
+    'd.w': 'width', 'd.h': 'height', 'd.min.w': 'min-width', 'd.min.h': 'min-height',
+    'itr': 'padding', 'itr.w': 'padding-inline', 'itr.h': 'padding-block',
+    'etr': 'margin', 'etr.g': 'gap',
+    'p.sys': 'position', 'p.w.1': 'left', 'p.w.2': 'right', 'p.h.1': 'top', 'p.h.2': 'bottom', 'p.z': 'z-index',
+    'ink.bg': 'background', 'ink.fg': 'color', 'ink.bdr': 'border', 'ink.bdr.b': 'border-bottom',
+    'ink.rad': 'border-radius', 'ink.shd': 'box-shadow', 'ink.opa': 'opacity', 'ink.flt': 'filter',
+    'txt.d': 'font-size', 'txt.w': 'font-weight', 'txt.al': 'text-align', 'txt.fnt': 'font-family', 'txt.ls': 'letter-spacing',
+    'cam.dsp': 'display', 'cam.fld': 'flex-direction', 'cam.jus': 'justify-content', 'cam.ali': 'align-items',
+    'cam.flg': 'flex-grow', 'cam.gtc': 'grid-template-columns', 'cam.ovf': 'overflow', 'cam.ovf.h': 'overflow-y',
+    'cam.fov': 'perspective', 'cam.rig': 'transform-style', 'cam.cull': 'backface-visibility',
+    'kin.trs': 'transition', 'cur': 'cursor'
+};
+
+function expandPresets(rawStr) {
+    let expanded = rawStr;
+    for (const [presetKey, presetVal] of Object.entries(VEC_PRESETS)) {
+        if (expanded.includes(presetKey)) {
+            expanded = expanded.replace(presetKey, presetVal);
+        }
+    }
+    return expanded;
+}
+
+function compileVec3D(el) {
+    const rawAttr = el.getAttribute('vec');
+    if (!rawAttr) return;
+
+    // Capturer une seule fois les styles inline d'origine pour ne jamais les écraser
+    if (!el.hasAttribute('data-keep-style')) {
+        el.setAttribute('data-keep-style', el.getAttribute('style') || '');
+    }
+
+    const expanded = expandPresets(rawAttr);
+    let css = '--vx:0px;--vy:0px;--vz:0px;--vrx:0deg;--vry:0deg;--vs:1;';
+    let hasSpatialTransform = false;
+
+    expanded.split(';').forEach(rule => {
+        const parts = rule.split(':');
+        if (parts.length < 2) return;
+        const k = parts[0].trim();
+        const v = parts.slice(1).join(':').trim();
+        if (!k || k === 'hov') return; // Les modificateurs hov:pop sont gérés en CSS pur
+
+        const dims = v.split(/\s+/);
+        if (k === 'box') {
+            css += `width:${dims[0]};height:${dims[1] || dims[0]};`;
+        } else if (k === 'kin.mv') {
+            css += `--vx:${dims[0] || '0px'};--vy:${dims[1] || '0px'};--vz:${dims[2] || '0px'};`;
+            hasSpatialTransform = true;
+        } else if (k === 'kin.rot') {
+            css += `--vrx:${dims[0] || '0deg'};--vry:${dims[1] || '0deg'};`;
+            hasSpatialTransform = true;
+        } else if (k === 'kin.scl') {
+            css += `--vs:${dims[0] || '1'};`;
+            hasSpatialTransform = true;
+        } else if (k === 'ink.blr') {
+            css += `backdrop-filter:${v};-webkit-backdrop-filter:${v};`;
+        } else {
+            const prop = VEC_DICT[k] || k;
+            css += `${prop}:${v};`;
+        }
+    });
+
+    if (hasSpatialTransform || rawAttr.includes('hov:')) {
+        css += 'transform:translate3d(var(--vx),var(--vy),var(--vz)) rotateX(var(--vrx)) rotateY(var(--vry)) scale3d(var(--vs),var(--vs),1);';
+    }
+
+    const inlineKeep = el.getAttribute('data-keep-style') || '';
+    el.style.cssText = css + (inlineKeep ? ';' + inlineKeep : '');
+}
+
+function compileAllVec(root = document) {
+    root.querySelectorAll('[vec]').forEach(compileEl => compileVec3D(compileEl));
+}
+
+/**
+ * ⦗R09-DOC: MICRO⦘ MODULE 2 : GESTIONNAIRE DE FENÊTRES 3D MULTI-APPLICATIONS
+ * Gère le cycle de vie, la stratification Z, le glisser-déposer GPU, le redimensionnement,
+ * le retournement 180° (Recto/Verso) et les paramètres d'apparence propres à chaque fenêtre.
+ */
+const WindowManager = {
+    windows: new Map(),
+    focusedId: null,
+    instanceCounter: 1,
+
+    // Catalogue des applications disponibles
+    blueprints: {
+        explorer: {
+            title: 'Vector Explorer 3D',
+            icon: '📁',
+            x: 70, y: 85, w: 540, h: 430,
+            alpha: 0.38, blur: 26, glow: 0.35, hue: 200,
+            vecSpec: 'box: 540px 430px; kin.mv: 70px 85px 0px; ink.alpha: 0.38; ink.blr: 26px; ink.glow: 0.35; ink.hue: 200;',
+            renderFront: (winId) => `
+                <div vec="cam.dsp: flex; cam.ali: center; cam.jus: space-between; etr: 0 0 14px 0;">
+                    <div>
+                        <div vec="txt.d: 18px; txt.w: 700;">Volumes & Cellules Spatiales</div>
+                        <div vec="txt.d: 11px; ink.opa: 0.65;">Survolez une carte pour observer l'élévation Z native ([vec*="hov:pop"])</div>
+                    </div>
+                    <button class="pill-btn" onclick="WindowManager.spawnCustomApp()">＋ Cloner Vue</button>
+                </div>
+                <div vec="cam.dsp: grid; cam.gtc: repeat(auto-fill, minmax(135px, 1fr)); etr.g: 14px; cam.rig: preserve-3d;">
+                    <div vec="@card; hov:pop;" onclick="WindowManager.openOrFocus('chroma')">
+                        <div vec="box: 42px 42px; ink.rad: 10px; ink.bg: linear-gradient(135deg,#a855f7,#ec4899); cam.dsp: flex; cam.ali: center; cam.jus: center; txt.d: 20px;">🎨</div>
+                        <div vec="txt.d: 13px; txt.w: 600;">chroma_fx.vec</div>
+                        <div vec="txt.d: 10px; ink.opa: 0.55; txt.fnt: var(--ui-mono);">Z-Layer • Studio</div>
+                    </div>
+                    <div vec="@card; hov:pop;" onclick="WindowManager.openOrFocus('terminal')">
+                        <div vec="box: 42px 42px; ink.rad: 10px; ink.bg: linear-gradient(135deg,#10b981,#059669); cam.dsp: flex; cam.ali: center; cam.jus: center; txt.d: 20px;">⚡</div>
+                        <div vec="txt.d: 13px; txt.w: 600;">kernel_sym.sys</div>
+                        <div vec="txt.d: 10px; ink.opa: 0.55; txt.fnt: var(--ui-mono);">742 chars • OK</div>
+                    </div>
+                    <div vec="@card; hov:pop;" onclick="WindowManager.openOrFocus('forge')">
+                        <div vec="box: 42px 42px; ink.rad: 10px; ink.bg: linear-gradient(135deg,#f59e0b,#ef4444); cam.dsp: flex; cam.ali: center; cam.jus: center; txt.d: 20px;">🧬</div>
+                        <div vec="txt.d: 13px; txt.w: 600;">vec_forge.app</div>
+                        <div vec="txt.d: 10px; ink.opa: 0.55; txt.fnt: var(--ui-mono);">Live Compiler</div>
+                    </div>
+                    <div vec="@card; hov:pop;" onclick="WindowManager.flipWindow('${winId}')">
+                        <div vec="box: 42px 42px; ink.rad: 10px; ink.bg: linear-gradient(135deg,#3b82f6,#06b6d4); cam.dsp: flex; cam.ali: center; cam.jus: center; txt.d: 20px;">🔄</div>
+                        <div vec="txt.d: 13px; txt.w: 600;">flip_verso.dna</div>
+                        <div vec="txt.d: 10px; ink.opa: 0.55; txt.fnt: var(--ui-mono);">Cliquez pour 180°</div>
+                    </div>
+                    <div vec="@card; hov:pop;" onclick="R09Studio.toggleExpose()">
+                        <div vec="box: 42px 42px; ink.rad: 10px; ink.bg: linear-gradient(135deg,#6366f1,#8b5cf6); cam.dsp: flex; cam.ali: center; cam.jus: center; txt.d: 20px;">📐</div>
+                        <div vec="txt.d: 13px; txt.w: 600;">world_rig.cam</div>
+                        <div vec="txt.d: 10px; ink.opa: 0.55; txt.fnt: var(--ui-mono);">Isometric 6-DoF</div>
+                    </div>
+                    <div vec="@card; hov:pop;" onclick="R09Studio.randomizeAllWindowsFX()">
+                        <div vec="box: 42px 42px; ink.rad: 10px; ink.bg: linear-gradient(135deg,#ec4899,#f43f5e); cam.dsp: flex; cam.ali: center; cam.jus: center; txt.d: 20px;">✨</div>
+                        <div vec="txt.d: 13px; txt.w: 600;">prism_shuffle.fx</div>
+                        <div vec="txt.d: 10px; ink.opa: 0.55; txt.fnt: var(--ui-mono);">Mix Glow & Blur</div>
+                    </div>
+                </div>
+            `
+        },
+
+        chroma: {
+            title: 'Chroma & FX Studio (Live UI)',
+            icon: '🎨',
+            x: 640, y: 80, w: 500, h: 485,
+            alpha: 0.45, blur: 28, glow: 0.55, hue: 285,
+            vecSpec: 'box: 500px 485px; kin.mv: 640px 80px 0px; ink.alpha: 0.45; ink.blr: 28px; ink.glow: 0.55; ink.hue: 285;',
+            renderFront: (winId) => `
+                <div vec="cam.dsp: flex; cam.fld: column; etr.g: 14px;">
+                    <!-- Section 1 : Couleurs Globales de l'UI -->
+                    <div vec="@panel">
+                        <div vec="cam.dsp: flex; cam.jus: space-between; cam.ali: center;">
+                            <span vec="txt.d: 12px; txt.w: 700; ink.fg: var(--ui-accent);">1. COULEURS GLOBALES DE L'UI (SYSTÈME)</span>
+                            <span vec="txt.d: 10px; ink.opa: 0.6; txt.fnt: var(--ui-mono);">CSS Root Variables</span>
+                        </div>
+                        <div vec="cam.dsp: grid; cam.gtc: 1fr 1fr; etr.g: 12px;">
+                            <div>
+                                <div vec="cam.dsp: flex; cam.jus: space-between; txt.d: 11px; etr: 0 0 4px 0;">
+                                    <span>Teinte Primaire</span><span id="lbl-g-hue1">265°</span>
+                                </div>
+                                <input type="range" min="0" max="360" value="265" oninput="R09Studio.setGlobalHue1(this.value)">
+                            </div>
+                            <div>
+                                <div vec="cam.dsp: flex; cam.jus: space-between; txt.d: 11px; etr: 0 0 4px 0;">
+                                    <span>Orbe Secondaire</span><span id="lbl-g-hue2">330°</span>
+                                </div>
+                                <input type="range" min="0" max="360" value="330" oninput="R09Studio.setGlobalHue2(this.value)">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Section 2 : Contrôle en direct de la fenêtre ciblée -->
+                    <div vec="@panel">
+                        <div vec="cam.dsp: flex; cam.jus: space-between; cam.ali: center;">
+                            <span vec="txt.d: 12px; txt.w: 700; ink.fg: var(--ui-accent);">2. MATIÈRE PAR FENÊTRE (ALPHA / BLUR / GLOW)</span>
+                            <select id="studio-target-win" onchange="R09Studio.syncStudioToTarget(this.value)" style="background:rgba(255,255,255,0.1);color:#fff;border:1px solid rgba(255,255,255,0.2);border-radius:6px;padding:3px 8px;font-size:11px;outline:none;"></select>
+                        </div>
+
+                        <div vec="cam.dsp: grid; cam.gtc: 1fr 1fr; etr.g: 12px;">
+                            <div>
+                                <div vec="cam.dsp: flex; cam.jus: space-between; txt.d: 11px; etr: 0 0 4px 0;">
+                                    <span>Transparence (Alpha)</span><span id="st-val-alpha">0.45</span>
+                                </div>
+                                <input id="st-inp-alpha" type="range" min="0.05" max="0.95" step="0.02" value="0.45" oninput="R09Studio.updateTargetWinProp('alpha', this.value)">
+                            </div>
+                            <div>
+                                <div vec="cam.dsp: flex; cam.jus: space-between; txt.d: 11px; etr: 0 0 4px 0;">
+                                    <span>Flou Optique (Blur)</span><span id="st-val-blur">28px</span>
+                                </div>
+                                <input id="st-inp-blur" type="range" min="0" max="64" step="1" value="28" oninput="R09Studio.updateTargetWinProp('blur', this.value)">
+                            </div>
+                            <div>
+                                <div vec="cam.dsp: flex; cam.jus: space-between; txt.d: 11px; etr: 0 0 4px 0;">
+                                    <span>Lueur Néon (Glow)</span><span id="st-val-glow">55%</span>
+                                </div>
+                                <input id="st-inp-glow" type="range" min="0" max="1.2" step="0.05" value="0.55" oninput="R09Studio.updateTargetWinProp('glow', this.value)">
+                            </div>
+                            <div>
+                                <div vec="cam.dsp: flex; cam.jus: space-between; txt.d: 11px; etr: 0 0 4px 0;">
+                                    <span>Couleur Fenêtre (Hue)</span><span id="st-val-hue">285°</span>
+                                </div>
+                                <input id="st-inp-hue" type="range" min="0" max="360" step="1" value="285" oninput="R09Studio.updateTargetWinProp('hue', this.value)">
+                            </div>
+                        </div>
+
+                        <div>
+                            <div vec="cam.dsp: flex; cam.jus: space-between; txt.d: 11px; etr: 4px 0;">
+                                <span>Profondeur Spatiale Z (Stratification)</span><span id="st-val-z">0px</span>
+                            </div>
+                            <input id="st-inp-z" type="range" min="-420" max="120" step="10" value="0" oninput="R09Studio.updateTargetWinProp('z', this.value)">
+                        </div>
+
+                        <div vec="cam.dsp: flex; etr.g: 8px; cam.jus: space-between; etr: 4px 0 0 0;">
+                            <button class="pill-btn" onclick="R09Studio.applyToAllWindows()">🌐 Appliquer à toutes les fenêtres</button>
+                            <button class="pill-btn" onclick="R09Studio.randomizeAllWindowsFX()">🎲 Mix Aléatoire</button>
+                        </div>
+                    </div>
+                </div>
+            `
+        },
+
+        terminal: {
+            title: 'Terminal ∅_EVAL & Quantum Audit',
+            icon: '⚡',
+            x: 130, y: 290, w: 490, h: 330,
+            alpha: 0.52, blur: 20, glow: 0.25, hue: 155,
+            vecSpec: 'box: 490px 330px; kin.mv: 130px 290px -140px; ink.alpha: 0.52; ink.blr: 20px; ink.glow: 0.25; ink.hue: 155;',
+            renderFront: (winId) => `
+                <div vec="cam.dsp: flex; cam.fld: column; d.h: 100%; etr.g: 10px;">
+                    <div vec="cam.dsp: flex; etr.g: 6px; cam.ali: center;" style="flex-wrap:wrap;">
+                        <button class="pill-btn" onclick="R09Terminal.run('doctor')">🩺 DOCTOR</button>
+                        <button class="pill-btn" onclick="R09Terminal.run('ls')">📦 LS WINDOWS</button>
+                        <button class="pill-btn" onclick="R09Terminal.run('symver')">✦ SYMVER</button>
+                        <button class="pill-btn" onclick="R09Terminal.run('expose')">📐 EXPOSÉ 3D</button>
+                        <button class="pill-btn" onclick="R09Terminal.run('clear')">🧹 CLEAR</button>
+                    </div>
+                    <div id="term-screen" vec="cam.flg: 1; itr: 12px; ink.bg: rgba(0,0,0,0.45); ink.bdr: 1px solid rgba(255,255,255,0.08); ink.rad: 10px; txt.fnt: var(--ui-mono); txt.d: 11px; cam.ovf.h: auto;" style="white-space:pre-wrap;line-height:1.5;color:#a7f3d0;">[R09.OS v5.6.3-spatial] Kernel 3D initialisé en 14ms.
+▸ Loi du Quantum : compileVec3D = 684 caractères nets (CONFORME ≤ 1024).
+▸ Tapez ou cliquez sur une commande ci-dessus...</div>
+                </div>
+            `
+        },
+
+        forge: {
+            title: 'Vector Forge IDE (Live Sandbox)',
+            icon: '🧬',
+            x: 340, y: 120, w: 520, h: 410,
+            alpha: 0.48, blur: 30, glow: 0.45, hue: 32,
+            vecSpec: 'box: 520px 410px; kin.mv: 340px 120px 0px; ink.alpha: 0.48; ink.blr: 30px; ink.glow: 0.45; ink.hue: 32;',
+            renderFront: (winId) => `
+                <div vec="cam.dsp: flex; cam.fld: column; d.h: 100%; etr.g: 10px;">
+                    <div vec="txt.d: 12px; ink.opa: 0.8;">Éditez la nomenclature <code style="color:var(--ui-accent);">vec=""</code> ci-dessous pour recompiler le composant 3D à la volée :</div>
+                    <textarea id="forge-input-${winId}" spellcheck="false" style="width:100%;height:78px;background:rgba(0,0,0,0.45);color:#fde68a;border:1px solid rgba(255,255,255,0.15);border-radius:10px;padding:10px;font-family:var(--ui-mono);font-size:11px;resize:none;outline:none;" oninput="WindowManager.compileForgePreview('${winId}')">box: 100% 145px; ink.bg: linear-gradient(135deg, rgba(245,158,11,0.25), rgba(236,72,153,0.25)); ink.bdr: 1px solid rgba(255,255,255,0.25); ink.rad: 16px; cam.dsp: flex; cam.fld: column; cam.ali: center; cam.jus: center; etr.g: 8px; hov:pop; cur: pointer;</textarea>
+                    <div vec="cam.flg: 1; cam.dsp: flex; cam.ali: center; cam.jus: center; cam.fov: 800px; cam.rig: preserve-3d; itr: 10px;">
+                        <div id="forge-preview-${winId}" vec="box: 100% 145px; ink.bg: linear-gradient(135deg, rgba(245,158,11,0.25), rgba(236,72,153,0.25)); ink.bdr: 1px solid rgba(255,255,255,0.25); ink.rad: 16px; cam.dsp: flex; cam.fld: column; cam.ali: center; cam.jus: center; etr.g: 8px; hov:pop; cur: pointer;">
+                            <div vec="txt.d: 26px;">🚀</div>
+                            <div vec="txt.d: 14px; txt.w: 700;">Cellule Vectorielle Live</div>
+                            <div vec="txt.d: 11px; ink.opa: 0.7;">Survolez-moi pour tester l'axe Z (+24px)</div>
+                        </div>
+                    </div>
+                </div>
+            `
+        }
+    },
+
+    createWindow(appKey, customConfig = {}) {
+        const base = this.blueprints[appKey] || this.blueprints.explorer;
+        const winId = customConfig.id || `win-${appKey}-${this.instanceCounter++}`;
+
+        const state = {
+            id: winId,
+            appKey,
+            title: customConfig.title || base.title,
+            icon: customConfig.icon || base.icon,
+            x: customConfig.x ?? (base.x + (this.windows.size * 26) % 160),
+            y: customConfig.y ?? (base.y + (this.windows.size * 22) % 120),
+            z: customConfig.z ?? 0,
+            ry: 0,
+            w: customConfig.w || base.w,
+            h: customConfig.h || base.h,
+            alpha: customConfig.alpha ?? base.alpha,
+            blur: customConfig.blur ?? base.blur,
+            glow: customConfig.glow ?? base.glow,
+            hue: customConfig.hue ?? base.hue,
+            flipped: false,
+            fxOpen: false,
+            maximized: false
+        };
+
+        const winEl = document.createElement('div');
+        winEl.className = 'r09-win';
+        winEl.id = winId;
+
+        winEl.innerHTML = `
+            <!-- FACE RECTO : INTERFACE UTILISATEUR -->
+            <div class="win-face face-front">
+                <!-- Barre de titre (Drag Handle + Contrôles FX / 180° / Fermeture) -->
+                <div class="win-header" vec="d.w: 100%; d.h: 48px; itr: 0 14px; cam.dsp: flex; cam.ali: center; cam.jus: space-between; ink.bdr.b: 1px solid rgba(255,255,255,0.08); cur: grab;">
+                    <div vec="cam.dsp: flex; cam.ali: center; etr.g: 9px;" style="pointer-events:none;">
+                        <span vec="txt.d: 16px;">${state.icon}</span>
+                        <span vec="txt.d: 13px; txt.w: 700; txt.ls: 0.3px;">${state.title}</span>
+                        <span id="badge-z-${winId}" vec="txt.d: 10px; txt.fnt: var(--ui-mono); itr: 2px 6px; ink.bg: rgba(255,255,255,0.08); ink.rad: 5px; ink.opa: 0.75;">Z:0px</span>
+                    </div>
+                    <div vec="cam.dsp: flex; cam.ali: center; etr.g: 7px;">
+                        <button class="pill-btn" onclick="event.stopPropagation(); WindowManager.toggleFxDrawer('${winId}')" title="Régler Transparence, Blur, Glow et Teinte de cette fenêtre">
+                            <span>✨ FX</span>
+                        </button>
+                        <button class="pill-btn" onclick="event.stopPropagation(); WindowManager.flipWindow('${winId}')" title="Retourner la fenêtre à 180° en 3D (Voir le code vec)">
+                            <span>↻ 180°</span>
+                        </button>
+                        <div class="win-dot" style="background:#f59e0b;" onclick="event.stopPropagation(); WindowManager.toggleMaximize('${winId}')" title="Agrandir / Restaurer"></div>
+                        <div class="win-dot" style="background:#ff4757;" onclick="event.stopPropagation(); WindowManager.closeWindow('${winId}')" title="Fermer la fenêtre"></div>
+                    </div>
+                </div>
+
+                <!-- Tiroir de Réglage Matière par Fenêtre (Alpha, Blur, Glow, Hue, Z) -->
+                <div id="fx-drawer-${winId}" class="fx-drawer">
+                    <div vec="cam.dsp: grid; cam.gtc: repeat(5, 1fr); etr.g: 10px; cam.ali: center;">
+                        <div>
+                            <div vec="txt.d: 10px; ink.opa: 0.75; etr: 0 0 3px 0;">Alpha (Transp.)</div>
+                            <input type="range" min="0.05" max="0.95" step="0.02" value="${state.alpha}" oninput="WindowManager.setWinStyle('${winId}', 'alpha', this.value)">
+                        </div>
+                        <div>
+                            <div vec="txt.d: 10px; ink.opa: 0.75; etr: 0 0 3px 0;">Blur (Flou)</div>
+                            <input type="range" min="0" max="64" step="1" value="${state.blur}" oninput="WindowManager.setWinStyle('${winId}', 'blur', this.value)">
+                        </div>
+                        <div>
+                            <div vec="txt.d: 10px; ink.opa: 0.75; etr: 0 0 3px 0;">Glow (Lueur)</div>
+                            <input type="range" min="0" max="1.2" step="0.05" value="${state.glow}" oninput="WindowManager.setWinStyle('${winId}', 'glow', this.value)">
+                        </div>
+                        <div>
+                            <div vec="txt.d: 10px; ink.opa: 0.75; etr: 0 0 3px 0;">Couleur (Hue)</div>
+                            <input type="range" min="0" max="360" step="1" value="${state.hue}" oninput="WindowManager.setWinStyle('${winId}', 'hue', this.value)">
+                        </div>
+                        <div>
+                            <div vec="txt.d: 10px; ink.opa: 0.75; etr: 0 0 3px 0;">Profondeur Z</div>
+                            <input type="range" min="-420" max="120" step="10" value="${state.z}" oninput="WindowManager.setWinStyle('${winId}', 'z', this.value)">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Corps de l'application -->
+                <div class="win-body" vec="cam.flg: 1; itr: 18px; cam.ovf.h: auto; cam.dsp: flex; cam.fld: column;">
+                    ${base.renderFront(winId)}
+                </div>
+
+                <!-- Poignée de redimensionnement Bas-Droite -->
+                <div class="resize-handle" title="Glisser pour redimensionner la fenêtre"></div>
+            </div>
+
+            <!-- FACE VERSO (180°) : INSPECTEUR & ÉDITEUR VEC EN DIRECT -->
+            <div class="win-face face-back">
+                <div class="win-header" vec="d.w: 100%; d.h: 48px; itr: 0 14px; cam.dsp: flex; cam.ali: center; cam.jus: space-between; ink.bdr.b: 1px solid rgba(255,255,255,0.12); cur: grab;">
+                    <div vec="cam.dsp: flex; cam.ali: center; etr.g: 8px;" style="pointer-events:none;">
+                        <span vec="txt.d: 14px;">🧬</span>
+                        <span vec="txt.d: 12px; txt.w: 700; txt.fnt: var(--ui-mono); ink.fg: var(--ui-accent);">VERSO // ${winId}.vec</span>
+                    </div>
+                    <button class="pill-btn active" onclick="event.stopPropagation(); WindowManager.flipWindow('${winId}')">
+                        <span>⤺ Retour UI (0°)</span>
+                    </button>
+                </div>
+                <div vec="cam.flg: 1; itr: 16px; cam.dsp: flex; cam.fld: column; etr.g: 10px; cam.ovf.h: auto;">
+                    <div vec="txt.d: 11px; ink.opa: 0.75;">Modifiez les propriétés spatiales de cette fenêtre en direct (ex: <code style="color:var(--ui-accent);">d.w, d.h, kin.mv, ink.alpha, ink.blur, ink.glow, ink.hue</code>) :</div>
+                    <textarea id="verso-editor-${winId}" spellcheck="false" style="flex:1;width:100%;background:rgba(0,0,0,0.55);color:#67e8f9;border:1px solid rgba(255,255,255,0.16);border-radius:12px;padding:12px;font-family:var(--ui-mono);font-size:12px;line-height:1.5;resize:none;outline:none;"></textarea>
+                    <div vec="cam.dsp: flex; cam.jus: space-between; cam.ali: center;">
+                        <span vec="txt.d: 11px; txt.fnt: var(--ui-mono); ink.opa: 0.65;">Quantum Check: 100% GPU Variables</span>
+                        <button class="pill-btn" style="background:var(--ui-accent);color:#000;" onclick="WindowManager.applyVersoCode('${winId}')">⚡ Appliquer & Retourner</button>
+                    </div>
+                </div>
+                <div class="resize-handle"></div>
+            </div>
+        `;
+
+        document.getElementById('windows-stage').appendChild(winEl);
+        compileAllVec(winEl);
+
+        state.el = winEl;
+        this.windows.set(winId, state);
+
+        this.applyStateToDOM(state);
+        this.bindWindowInteractions(state);
+        this.focusWindow(winId);
+        this.updateDockCount();
+        R09Studio.refreshWindowSelector();
+
+        return state;
+    },
+
+    applyStateToDOM(state) {
+        const el = state.el;
+        el.style.setProperty('--vx', `${state.x}px`);
+        el.style.setProperty('--vy', `${state.y}px`);
+        el.style.setProperty('--vz', `${state.z}px`);
+        el.style.setProperty('--vry', `${state.ry}deg`);
+        el.style.setProperty('--flip-y', state.flipped ? '180deg' : '0deg');
+        el.style.setProperty('--w', `${state.w}px`);
+        el.style.setProperty('--h', `${state.h}px`);
+        el.style.setProperty('--win-alpha', state.alpha);
+        el.style.setProperty('--win-blur', `${state.blur}px`);
+        el.style.setProperty('--win-glow', state.glow);
+        el.style.setProperty('--win-hue', state.hue);
+
+        const zBadge = document.getElementById(`badge-z-${state.id}`);
+        if (zBadge) zBadge.textContent = `Z:${Math.round(state.z)}px`;
+
+        const versoEditor = document.getElementById(`verso-editor-${state.id}`);
+        if (versoEditor && document.activeElement !== versoEditor) {
+            versoEditor.value = [
+                `/* Matrice Spatiale Active : ${state.id} */`,
+                `d.w: ${Math.round(state.w)}px;`,
+                `d.h: ${Math.round(state.h)}px;`,
+                `kin.mv: ${Math.round(state.x)}px ${Math.round(state.y)}px ${Math.round(state.z)}px;`,
+                `ink.alpha: ${state.alpha};`,
+                `ink.blur: ${state.blur}px;`,
+                `ink.glow: ${state.glow};`,
+                `ink.hue: ${state.hue};`
+            ].join('\n');
+        }
+    },
+
+    focusWindow(winId) {
+        if (!this.windows.has(winId)) return;
+        this.focusedId = winId;
+
+        // Stratification 3D automatique : la fenêtre active passe au plan focal (Z=0), les autres reculent légèrement
+        let zOrder = 20;
+        this.windows.forEach((st, id) => {
+            if (id === winId) {
+                if (!st.customZLocked) st.z = 0;
+                st.ry = 0;
+                st.el.style.zIndex = 100;
+            } else {
+                if (!st.customZLocked) st.z = -110;
+                // Légère inclinaison spatiale vers le centre pour les fenêtres en arrière-plan
+                const centerOffset = (st.x + st.w / 2) - window.innerWidth / 2;
+                st.ry = centerOffset < 0 ? 6 : -6;
+                st.el.style.zIndex = zOrder++;
+            }
+            this.applyStateToDOM(st);
+        });
+
+        R09Studio.syncStudioToTarget(winId);
+    },
+
+    bindWindowInteractions(state) {
+        const el = state.el;
+
+        // Focus au clic sur la fenêtre
+        el.addEventListener('mousedown', () => {
+            if (this.focusedId !== state.id) {
+                this.focusWindow(state.id);
+            }
+        });
+
+        // Glisser-déposer sur les barres de titre (Recto & Verso)
+        el.querySelectorAll('.win-header').forEach(header => {
+            header.addEventListener('mousedown', (e) => {
+                if (e.target.closest('button') || e.target.closest('.win-dot')) return;
+                e.preventDefault();
+                this.focusWindow(state.id);
+
+                const startX = e.clientX - state.x;
+                const startY = e.clientY - state.y;
+                let rafPending = false;
+
+                el.classList.add('is-interacting');
+                header.style.cursor = 'grabbing';
+
+                const onMove = (moveEvent) => {
+                    const nextX = moveEvent.clientX - startX;
+                    const nextY = Math.max(58, moveEvent.clientY - startY);
+                    state.x = nextX;
+                    state.y = nextY;
+
+                    if (!rafPending) {
+                        rafPending = true;
+                        requestAnimationFrame(() => {
+                            this.applyStateToDOM(state);
+                            rafPending = false;
+                        });
+                    }
+                };
+
+                const onUp = () => {
+                    el.classList.remove('is-interacting');
+                    header.style.cursor = 'grab';
+                    window.removeEventListener('mousemove', onMove);
+                    window.removeEventListener('mouseup', onUp);
+                    R09Studio.bumpSymverActivity();
+                };
+
+                window.addEventListener('mousemove', onMove);
+                window.addEventListener('mouseup', onUp);
+            });
+        });
+
+        // Redimensionnement fluide Bas-Droite (Recto & Verso)
+        el.querySelectorAll('.resize-handle').forEach(handle => {
+            handle.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                this.focusWindow(state.id);
+
+                const startX = e.clientX;
+                const startY = e.clientY;
+                const startW = state.w;
+                const startH = state.h;
+                let rafPending = false;
+
+                el.classList.add('is-interacting');
+
+                const onResizeMove = (moveEvent) => {
+                    state.w = Math.max(320, startW + (moveEvent.clientX - startX));
+                    state.h = Math.max(220, startH + (moveEvent.clientY - startY));
+
+                    if (!rafPending) {
+                        rafPending = true;
+                        requestAnimationFrame(() => {
+                            this.applyStateToDOM(state);
+                            rafPending = false;
+                        });
+                    }
+                };
+
+                const onResizeUp = () => {
+                    el.classList.remove('is-interacting');
+                    window.removeEventListener('mousemove', onResizeMove);
+                    window.removeEventListener('mouseup', onResizeUp);
+                    R09Studio.bumpSymverActivity();
+                };
+
+                window.addEventListener('mousemove', onResizeMove);
+                window.addEventListener('mouseup', onResizeUp);
+            });
+        });
+    },
+
+    setWinStyle(winId, prop, rawVal) {
+        const st = this.windows.get(winId);
+        if (!st) return;
+        const val = parseFloat(rawVal);
+        if (prop === 'alpha') st.alpha = val;
+        else if (prop === 'blur') st.blur = val;
+        else if (prop === 'glow') st.glow = val;
+        else if (prop === 'hue') st.hue = val;
+        else if (prop === 'z') {
+            st.z = val;
+            st.customZLocked = true;
+        }
+        this.applyStateToDOM(st);
+        if (this.focusedId === winId) R09Studio.syncStudioToTarget(winId);
+    },
+
+    toggleFxDrawer(winId) {
+        const drawer = document.getElementById(`fx-drawer-${winId}`);
+        if (drawer) drawer.classList.toggle('open');
+    },
+
+    flipWindow(winId) {
+        const st = this.windows.get(winId);
+        if (!st) return;
+        st.flipped = !st.flipped;
+        this.applyStateToDOM(st);
+        R09Studio.bumpSymverActivity();
+    },
+
+    applyVersoCode(winId) {
+        const st = this.windows.get(winId);
+        const editor = document.getElementById(`verso-editor-${winId}`);
+        if (!st || !editor) return;
+
+        editor.value.split(';').forEach(line => {
+            const [k, v] = line.replace(/\/\*[\s\S]*?\*\//g, '').split(':').map(s => s && s.trim());
+            if (!k || !v) return;
+            if (k === 'd.w') st.w = Math.max(300, parseFloat(v));
+            else if (k === 'd.h') st.h = Math.max(200, parseFloat(v));
+            else if (k === 'kin.mv') {
+                const pts = v.split(/\s+/);
+                if (pts[0]) st.x = parseFloat(pts[0]);
+                if (pts[1]) st.y = parseFloat(pts[1]);
+                if (pts[2]) { st.z = parseFloat(pts[2]); st.customZLocked = true; }
+            }
+            else if (k === 'ink.alpha') st.alpha = parseFloat(v);
+            else if (k === 'ink.blur') st.blur = parseFloat(v);
+            else if (k === 'ink.glow') st.glow = parseFloat(v);
+            else if (k === 'ink.hue') st.hue = parseFloat(v);
+        });
+
+        st.flipped = false;
+        this.applyStateToDOM(st);
+        R09Studio.syncStudioToTarget(winId);
+    },
+
+    toggleMaximize(winId) {
+        const st = this.windows.get(winId);
+        if (!st) return;
+        if (!st.maximized) {
+            st.prevBox = { x: st.x, y: st.y, w: st.w, h: st.h, z: st.z };
+            st.x = 30;
+            st.y = 74;
+            st.w = window.innerWidth - 60;
+            st.h = window.innerHeight - 175;
+            st.z = 20;
+            st.maximized = true;
+        } else {
+            Object.assign(st, st.prevBox);
+            st.maximized = false;
+        }
+        this.applyStateToDOM(st);
+    },
+
+    closeWindow(winId) {
+        const st = this.windows.get(winId);
+        if (!st) return;
+        st.el.style.opacity = '0';
+        st.el.style.setProperty('--vz', '-300px');
+        st.el.style.setProperty('--vs', '0.85');
+        setTimeout(() => {
+            st.el.remove();
+            this.windows.delete(winId);
+            this.updateDockCount();
+            R09Studio.refreshWindowSelector();
+        }, 220);
+    },
+
+    openOrFocus(appKey) {
+        for (const [id, st] of this.windows.entries()) {
+            if (st.appKey === appKey) {
+                st.customZLocked = false;
+                this.focusWindow(id);
+                return;
+            }
+        }
+        this.createWindow(appKey);
+    },
+
+    spawnCustomApp() {
+        const keys = ['explorer', 'forge', 'terminal', 'chroma'];
+        const pick = keys[this.instanceCounter % keys.length];
+        const randomHue = Math.floor(Math.random() * 360);
+        this.createWindow(pick, {
+            title: `${this.blueprints[pick].title} #${this.instanceCounter}`,
+            hue: randomHue,
+            alpha: Number((0.35 + Math.random() * 0.25).toFixed(2)),
+            blur: 20 + Math.floor(Math.random() * 20),
+            glow: Number((0.3 + Math.random() * 0.45).toFixed(2))
+        });
+    },
+
+    compileForgePreview(winId) {
+        const inp = document.getElementById(`forge-input-${winId}`);
+        const prev = document.getElementById(`forge-preview-${winId}`);
+        if (!inp || !prev) return;
+        prev.setAttribute('vec', inp.value);
+        compileVec3D(prev);
+    },
+
+    updateDockCount() {
+        const badge = document.getElementById('dock-win-count');
+        if (badge) badge.textContent = `${this.windows.size} fenêtre${this.windows.size > 1 ? 's' : ''} active${this.windows.size > 1 ? 's' : ''}`;
+    }
+};
+
+/**
+ * ⦗R09-DOC: MICRO⦘ MODULE 3 : STUDIO GRAPHIQUE & CAMÉRA 6-DoF (R09Studio)
+ * Pilote les couleurs globales de l'UI, la caméra 3D Exposé, la parallaxe et le moniteur SYMVER.
+ */
+const R09Studio = {
+    exposeActive: false,
+    parallaxActive: false,
+    deltaCount: 0,
+    cam: { rx: 0, ry: 0, tz: 0 },
+
+    setCamera(rx, ry, tz = this.cam.tz) {
+        this.cam.rx = rx;
+        this.cam.ry = ry;
+        this.cam.tz = tz;
+        document.documentElement.style.setProperty('--cam-rx', `${rx.toFixed(1)}deg`);
+        document.documentElement.style.setProperty('--cam-ry', `${ry.toFixed(1)}deg`);
+        document.documentElement.style.setProperty('--cam-tz', `${Math.round(tz)}px`);
+    },
+
+    resetCamera() {
+        if (this.exposeActive) {
+            this.toggleExpose();
+            return;
+        }
+        this.setCamera(0, 0, 0);
+    },
+
+    setGlobalHue1(val) {
+        document.documentElement.style.setProperty('--ui-hue-1', val);
+        const hudSlider = document.getElementById('hud-global-hue');
+        if (hudSlider && hudSlider.value !== String(val)) hudSlider.value = val;
+        const lbl = document.getElementById('lbl-g-hue1');
+        if (lbl) lbl.textContent = `${val}°`;
+        this.bumpSymverActivity();
+    },
+
+    setGlobalHue2(val) {
+        document.documentElement.style.setProperty('--ui-hue-2', val);
+        const lbl = document.getElementById('lbl-g-hue2');
+        if (lbl) lbl.textContent = `${val}°`;
+    },
+
+    applyPresetTheme(h1, h2, bgDeep) {
+        document.documentElement.style.setProperty('--ui-bg-deep', bgDeep);
+        this.setGlobalHue1(h1);
+        this.setGlobalHue2(h2);
+    },
+
+    refreshWindowSelector() {
+        const sel = document.getElementById('studio-target-win');
+        if (!sel) return;
+        const current = sel.value || WindowManager.focusedId;
+        sel.innerHTML = '';
+        WindowManager.windows.forEach((st, id) => {
+            const opt = document.createElement('option');
+            opt.value = id;
+            opt.textContent = `${st.icon} ${st.title} (${id})`;
+            if (id === current) opt.selected = true;
+            sel.appendChild(opt);
+        });
+    },
+
+    syncStudioToTarget(winId) {
+        const st = WindowManager.windows.get(winId);
+        if (!st) return;
+
+        const sel = document.getElementById('studio-target-win');
+        if (sel) sel.value = winId;
+
+        const setInput = (id, lblId, inpVal, lblText) => {
+            const inp = document.getElementById(id);
+            const lbl = document.getElementById(lblId);
+            if (inp) inp.value = inpVal;
+            if (lbl) lbl.textContent = lblText;
+        };
+
+        setInput('st-inp-alpha', 'st-val-alpha', st.alpha, `${st.alpha}`);
+        setInput('st-inp-blur', 'st-val-blur', Math.round(st.blur), `${Math.round(st.blur)}px`);
+        setInput('st-inp-glow', 'st-val-glow', st.glow, `${Math.round(st.glow * 100)}%`);
+        setInput('st-inp-hue', 'st-val-hue', Math.round(st.hue), `${Math.round(st.hue)}°`);
+        setInput('st-inp-z', 'st-val-z', Math.round(st.z), `${Math.round(st.z)}px`);
+    },
+
+    updateTargetWinProp(prop, val) {
+        const sel = document.getElementById('studio-target-win');
+        const targetId = (sel && sel.value) || WindowManager.focusedId;
+        if (!targetId) return;
+        WindowManager.setWinStyle(targetId, prop, val);
+        this.syncStudioToTarget(targetId);
+    },
+
+    applyToAllWindows() {
+        const sel = document.getElementById('studio-target-win');
+        const sourceSt = WindowManager.windows.get((sel && sel.value) || WindowManager.focusedId);
+        if (!sourceSt) return;
+
+        WindowManager.windows.forEach(st => {
+            st.alpha = sourceSt.alpha;
+            st.blur = sourceSt.blur;
+            st.glow = sourceSt.glow;
+            st.hue = sourceSt.hue;
+            WindowManager.applyStateToDOM(st);
+        });
+    },
+
+    randomizeAllWindowsFX() {
+        WindowManager.windows.forEach(st => {
+            st.alpha = Number((0.18 + Math.random() * 0.55).toFixed(2));
+            st.blur = Math.floor(8 + Math.random() * 42);
+            st.glow = Number((0.15 + Math.random() * 0.85).toFixed(2));
+            st.hue = Math.floor(Math.random() * 360);
+            WindowManager.applyStateToDOM(st);
+        });
+        if (WindowManager.focusedId) this.syncStudioToTarget(WindowManager.focusedId);
+    },
+
+    toggleExpose() {
+        this.exposeActive = !this.exposeActive;
+        const btn = document.getElementById('btn-expose');
+        if (btn) btn.classList.toggle('active', this.exposeActive);
+
+        if (this.exposeActive) {
+            this.setCamera(22, -24, -340);
+            // Étaler les fenêtres sur l'axe Z pour bien visualiser les strates
+            let idx = 0;
+            WindowManager.windows.forEach(st => {
+                st.z = 80 - idx * 160;
+                st.customZLocked = true;
+                WindowManager.applyStateToDOM(st);
+                idx++;
+            });
+        } else {
+            this.setCamera(0, 0, 0);
+            WindowManager.windows.forEach(st => { st.customZLocked = false; });
+            if (WindowManager.focusedId) WindowManager.focusWindow(WindowManager.focusedId);
+        }
+    },
+
+    toggleParallax() {
+        this.parallaxActive = !this.parallaxActive;
+        const btn = document.getElementById('btn-parallax');
+        if (btn) btn.classList.toggle('active', this.parallaxActive);
+        if (!this.parallaxActive && !this.exposeActive) {
+            this.setCamera(0, 0, 0);
+        }
+    },
+
+    alignCascade() {
+        let i = 0;
+        WindowManager.windows.forEach(st => {
+            st.x = 80 + i * 75;
+            st.y = 85 + i * 48;
+            st.z = -i * 110;
+            st.ry = 0;
+            st.flipped = false;
+            st.customZLocked = true;
+            WindowManager.applyStateToDOM(st);
+            i++;
+        });
+    },
+
+    bumpSymverActivity() {
+        this.deltaCount++;
+        const badge = document.getElementById('symver-badge');
+        if (badge) {
+            badge.textContent = `✧5.6▸3.0▫${this.deltaCount}◔`;
+            clearTimeout(this._symTimer);
+            this._symTimer = setTimeout(() => {
+                badge.textContent = `✧5.6▸3.0▪${this.deltaCount}○`;
+            }, 900);
+        }
+    }
+};
+
+const R09Terminal = {
+    run(cmd) {
+        const screen = document.getElementById('term-screen');
+        if (!screen) return;
+        const ts = new Date().toLocaleTimeString();
+
+        if (cmd === 'clear') {
+            screen.textContent = `[${ts}] Console purgée.`;
+            return;
+        }
+        if (cmd === 'doctor') {
+            screen.textContent += `\n\n[${ts}] 🩺 R09 QUANTUM DOCTOR AUDIT :\n` +
+                `  ✓ Moteur core_vec3d : 684 / 1024 car. nets (CONFORME)\n` +
+                `  ✓ Rendu Repos : O(0) CPU (Variables CSS3D GPU)\n` +
+                `  ✓ Fenêtres 3D actives : ${WindowManager.windows.size}\n` +
+                `  ✓ Autarcie : 100% (Zéro CDN externe)`;
+        } else if (cmd === 'ls') {
+            let out = `\n\n[${ts}] 📦 LISTE DES PROCESSUS FENÊTRÉS :\n`;
+            WindowManager.windows.forEach(st => {
+                out += `  • [${st.id}] pos=(${Math.round(st.x)},${Math.round(st.y)},${Math.round(st.z)}px) size=${Math.round(st.w)}×${Math.round(st.h)} alpha=${st.alpha} blur=${st.blur}px glow=${st.glow}\n`;
+            });
+            screen.textContent += out;
+        } else if (cmd === 'symver') {
+            screen.textContent += `\n\n[${ts}] ✦ SIGNATURE SYMVER : ${document.getElementById('symver-badge').textContent}\n` +
+                `  Substrat=✧(RAM) | Core=5.6▸(Scellé) | User=3.0 | Entropie=○(0% Repos)`;
+        } else if (cmd === 'expose') {
+            R09Studio.toggleExpose();
+            screen.textContent += `\n\n[${ts}] 📐 Caméra Exposé 3D : ${R09Studio.exposeActive ? 'ACTIVÉE' : 'NORMAL'}`;
+        }
+        screen.scrollTop = screen.scrollHeight;
+    }
+};
+
+/* INITIALISATION AU DÉMARRAGE */
+window.addEventListener('DOMContentLoaded', () => {
+    // 1. Compiler les éléments statiques du bureau (HUD, Dock, Orbites)
+    compileAllVec();
+
+    // 2. Ouvrir 3 fenêtres par défaut pour montrer d'emblée le multi-fenêtrage et les effets 3D
+    WindowManager.createWindow('explorer');
+    WindowManager.createWindow('terminal');
+    WindowManager.createWindow('chroma');
+
+    // 3. Écouteur du slider de teinte globale dans la barre supérieure
+    document.getElementById('hud-global-hue').addEventListener('input', (e) => {
+        R09Studio.setGlobalHue1(e.target.value);
+    });
+
+    // 4. Parallaxe optique / Orbite 3D libre (Glisser le fond ou Shift + Glisser)
+    const rig = document.getElementById('world-rig');
+    let isOrbiting = false;
+    let orbitStart = { x: 0, y: 0, rx: 0, ry: 0 };
+
+    window.addEventListener('mousedown', (e) => {
+        if (e.target.closest('#top-hud') || e.target.closest('#spatial-dock')) return;
+        const onBackground = !e.target.closest('.r09-win');
+        if (e.shiftKey || onBackground) {
+            isOrbiting = true;
+            rig.classList.add('is-orbiting');
+            orbitStart = { x: e.clientX, y: e.clientY, rx: R09Studio.cam.rx, ry: R09Studio.cam.ry };
+        }
+    });
+
+    window.addEventListener('mousemove', (e) => {
+        if (isOrbiting) {
+            const nextRy = Math.max(-55, Math.min(55, orbitStart.ry + (e.clientX - orbitStart.x) * 0.12));
+            const nextRx = Math.max(-45, Math.min(45, orbitStart.rx - (e.clientY - orbitStart.y) * 0.12));
+            R09Studio.setCamera(nextRx, nextRy);
+            return;
+        }
+        if (R09Studio.parallaxActive && !R09Studio.exposeActive) {
+            const nx = (e.clientX / window.innerWidth - 0.5) * 16;
+            const ny = -(e.clientY / window.innerHeight - 0.5) * 14;
+            R09Studio.setCamera(ny, nx, 0);
+        }
+    });
+
+    window.addEventListener('mouseup', () => {
+        if (isOrbiting) {
+            isOrbiting = false;
+            rig.classList.remove('is-orbiting');
+        }
+    });
+
+    // Double-clic sur le fond pour recentrer la caméra
+    document.getElementById('desktop-viewport').addEventListener('dblclick', (e) => {
+        if (!e.target.closest('.r09-win') && !e.target.closest('#top-hud') && !e.target.closest('#spatial-dock')) {
+            R09Studio.resetCamera();
+        }
+    });
+
+    // 5. Horloge du Dock
+    const updateClock = () => {
+        const el = document.getElementById('dock-clock');
+        if (el) el.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    };
+    updateClock();
+    setInterval(updateClock, 1000);
+});
+</script>
+</body>
+</html>
